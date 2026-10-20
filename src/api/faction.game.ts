@@ -1,7 +1,6 @@
 import { ChatInputCommandInteraction, Colors, EmbedBuilder, PermissionFlagsBits, User } from "discord.js";
 import { Faction } from "../types/Faction";
-
-const userFaction = new Map<User, Faction>();
+import { prisma } from "../lib/prisma";
 
 const createFaction = async(interaction: ChatInputCommandInteraction) => {
   const user = interaction.user;
@@ -73,8 +72,6 @@ const createFaction = async(interaction: ChatInputCommandInteraction) => {
     },
   ]});
 
-  //TODO: create faction in DB
-
   const bankEmbed = new EmbedBuilder().setColor(Colors.Yellow).setTitle("Banque de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
     {name: 'Base1', value: '0$'}
   );
@@ -83,13 +80,23 @@ const createFaction = async(interaction: ChatInputCommandInteraction) => {
   const warEmbed = new EmbedBuilder().setColor(Colors.Red).setTitle("Démocratie de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
     {name: "War", value: ""},
     {name: "Alliances", value: ""}
-  )
+  );
   let warMessage = await warChannel.send({embeds: [warEmbed]});
 
-  let faction: Faction = {bankChannel, discussChannel, warChannel, name: factionName, chiefRole, memberRole, officierRole, createdBy: user, bankMessage, warMessage};
-  userFaction.set(user, faction);
-
-
+  await prisma.faction.create({
+    data: {
+      name: factionName,
+      bankChannelId: bankChannel.id,
+      chiefRoleId: chiefRole.id,
+      discussChannelId: discussChannel.id,
+      memberRoleId: memberRole.id,
+      officierRoleId: officierRole.id,
+      warChannelId: warChannel.id,
+      bankMessageId: bankMessage.id,
+      createdByPlayerId: user.id,
+      warMessageId: warMessage.id,
+    }
+  });
 }
 
-export default {userFaction, createFaction};
+export default {createFaction};

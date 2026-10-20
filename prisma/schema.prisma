@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum BaseStatus {
+  BUILD
+  WAITING_MATERIALS
+  BREAK
+}
+
+enum AssaultStatus {
+  PENDING
+  IN_PROGRESS
+  WON
+  LOST
+}
+
+model Player {
+  userId String @id
+  name   String
+  gold   Int    @default(0)
+
+  factionId String?
+  faction   Faction? @relation("FactionPlayers", fields: [factionId], references: [id])
+
+  items    PlayerItem[]
+  bases    Base[]
+  farming  MateriauxFarming[]
+  assaults Assault[]
+
+  createdFactions Faction[] @relation("FactionCreator")
+}
+
+model Item {
+  id       String             @id @default(cuid())
+  name     String
+  img      String?
+  players  PlayerItem[]
+  farming  MateriauxFarming[]
+  assaults AssaultItem[]
+}
+
+model PlayerItem {
+  playerId String
+  itemId   String
+  quantity Int    @default(1)
+
+  player Player @relation(fields: [playerId], references: [userId], onDelete: Cascade)
+  item   Item   @relation(fields: [itemId], references: [id])
+
+  @@id([playerId, itemId])
+}
+
+model Faction {
+  id                String  @id @default(cuid())
+  name              String  @unique
+  memberRoleId      String
+  officierRoleId    String
+  chiefRoleId       String
+  discussChannelId  String
+  bankChannelId     String
+  bankMessageId     String?
+  warChannelId      String
+  warMessageId      String?
+  createdByPlayerId String
+
+  players Player[] @relation("FactionPlayers")
+  bases   Base[]
+
+  createdBy Player @relation("FactionCreator", fields: [createdByPlayerId], references: [userId])
+
+  warsAsAttacker War[] @relation("AttackerFaction")
+  warsAsDefender War[] @relation("DefenderFaction")
+}
+
+model BaseType {
+  id                String @id @default(cuid())
+  type              String @unique
+  goldCapacity      Int
+  inventoryCapacity Int
+  bases             Base[]
+}
+
+model Base {
+  id     String     @id @default(cuid())
+  x      Int
+  y      Int
+  status BaseStatus @default(BUILD)
+
+  typeId            String
+  factionId         String
+  startedByPlayerId String
+
+  type      BaseType @relation(fields: [typeId], references: [id])
+  faction   Faction  @relation(fields: [factionId], references: [id])
+  startedBy Player   @relation(fields: [startedByPlayerId], references: [userId])
+
+  @@unique([x, y])
+}
+
+model MateriauxFarming {
+  id          String   @id @default(cuid())
+  launchedAt  DateTime @default(now())
+  earnByHours Int
+
+  playerId String
+  itemId   String
+
+  player Player @relation(fields: [playerId], references: [userId], onDelete: Cascade)
+  item   Item   @relation(fields: [itemId], references: [id])
+}
+
+model War {
+  id                String    @id @default(cuid())
+  startedAt         DateTime  @default(now())
+  endedAt           DateTime?
+  attackerFactionId String
+  defenderFactionId String
+
+  attackerFaction Faction @relation("AttackerFaction", fields: [attackerFactionId], references: [id])
+  defenderFaction Faction @relation("DefenderFaction", fields: [defenderFactionId], references: [id])
+
+  assaults Assault[]
+}
+
+model Assault {
+  id     String        @id @default(cuid())
+  status AssaultStatus @default(PENDING)
+
+  warId    String
+  playerId String
+
+  war    War    @relation(fields: [warId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [userId])
+
+  items AssaultItem[]
+}
+
+model AssaultItem {
+  assaultId String
+  itemId    String
+  quantity  Int    @default(1)
+
+  assault Assault @relation(fields: [assaultId], references: [id], onDelete: Cascade)
+  item    Item    @relation(fields: [itemId], references: [id])
+
+  @@id([assaultId, itemId])
+}

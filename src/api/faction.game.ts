@@ -1,14 +1,13 @@
-import { ChatInputCommandInteraction, PermissionFlagsBits } from "discord.js";
+import { ChatInputCommandInteraction, Colors, EmbedBuilder, PermissionFlagsBits, User } from "discord.js";
 import { Faction } from "../types/Faction";
 
+const userFaction = new Map<User, Faction>();
 
 const createFaction = async(interaction: ChatInputCommandInteraction) => {
   const user = interaction.user;
   const factionName = interaction.options.getString('factionName');
   if(!factionName) return await interaction.editReply({content: "Pas de name de faction défini. Code: NO_FACTION_NAME"})
   if(!interaction.guild) return await interaction.editReply({content: "Game not configured for this guild. Code: INTERACTION_GUILD_ROLE_NOT_FOUND"})
-
-  //TODO: create faction in DB
 
   // create faction role
   const memberRole = await interaction.guild.roles.create({name: factionName + "-member"});
@@ -74,7 +73,23 @@ const createFaction = async(interaction: ChatInputCommandInteraction) => {
     },
   ]});
 
-  let faction: Faction = {bankChannel, discussChannel, warChannel, name: factionName, chiefRole, memberRole, officierRole, createdBy: user};
+  //TODO: create faction in DB
 
-  
+  const bankEmbed = new EmbedBuilder().setColor(Colors.Yellow).setTitle("Banque de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
+    {name: 'Base1', value: '0$'}
+  );
+  let bankMessage = await bankChannel.send({embeds: [bankEmbed]});
+
+  const warEmbed = new EmbedBuilder().setColor(Colors.Red).setTitle("Démocratie de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
+    {name: "War", value: ""},
+    {name: "Alliances", value: ""}
+  )
+  let warMessage = await warChannel.send({embeds: [warEmbed]});
+
+  let faction: Faction = {bankChannel, discussChannel, warChannel, name: factionName, chiefRole, memberRole, officierRole, createdBy: user, bankMessage, warMessage};
+  userFaction.set(user, faction);
+
+
 }
+
+export default {userFaction, createFaction};

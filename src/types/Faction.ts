@@ -1,5 +1,4 @@
-import { Channel, Role, User } from "discord.js";
-import { Alliances } from "./Aliances";
+import { Channel, Message, Role, User } from "discord.js";
 
 
 export interface Faction {
@@ -9,7 +8,8 @@ export interface Faction {
   chiefRole: Role;
   discussChannel: Channel;
   bankChannel: Channel;
+  bankMessage: Message;
   warChannel: Channel;
+  warMessage: Message;
   createdBy: User;
-  alliances?: Alliances;
 }

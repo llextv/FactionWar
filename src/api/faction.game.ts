@@ -1,0 +1,80 @@
+import { ChatInputCommandInteraction, PermissionFlagsBits } from "discord.js";
+import { Faction } from "../types/Faction";
+
+
+const createFaction = async(interaction: ChatInputCommandInteraction) => {
+  const user = interaction.user;
+  const factionName = interaction.options.getString('factionName');
+  if(!factionName) return await interaction.editReply({content: "Pas de name de faction défini. Code: NO_FACTION_NAME"})
+  if(!interaction.guild) return await interaction.editReply({content: "Game not configured for this guild. Code: INTERACTION_GUILD_ROLE_NOT_FOUND"})
+
+  //TODO: create faction in DB
+
+  // create faction role
+  const memberRole = await interaction.guild.roles.create({name: factionName + "-member"});
+  const officierRole = await interaction.guild.roles.create({name: factionName + "-officier"});
+  const chiefRole = await interaction.guild.roles.create({name: factionName + "-chief"});
+
+  // create discussion faction channel
+  
+  let discussChannel = await interaction.guild.channels.create({name: factionName + "-discuss", permissionOverwrites: [
+    {
+      id: memberRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: officierRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: chiefRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: interaction.guild.roles.everyone,
+      allow: []
+    },
+  ]});
+  // create war faction channel
+  let warChannel = await interaction.guild.channels.create({name: factionName + "-war", permissionOverwrites: [
+    {
+      id: memberRole.id,
+      allow: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: officierRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: chiefRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: interaction.guild.roles.everyone,
+      allow: []
+    },
+  ]});
+  // create bank faction channel
+  let bankChannel = await interaction.guild.channels.create({name: factionName + "-bank", permissionOverwrites: [
+    {
+      id: memberRole.id,
+      allow: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: officierRole.id,
+      allow: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: chiefRole.id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: interaction.guild.roles.everyone,
+      allow: []
+    },
+  ]});
+
+  let faction: Faction = {bankChannel, discussChannel, warChannel, name: factionName, chiefRole, memberRole, officierRole, createdBy: user};
+
+  
+}

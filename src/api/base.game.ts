@@ -54,16 +54,16 @@ const researchPlace = async (interaction: ChatInputCommandInteraction) => {
 
     if(member?.roles.cache.some(role => role.name === (factionData?.name + "-officier")) || member?.roles.cache.some(role => role.name === (factionData?.name + "-chief"))){
       const searchEmbed = new EmbedBuilder().setTitle("Recherche d'emplacement pour la base").setColor(Colors.Blurple).setFooter({text: '~~ Official by governement ~~'}).addFields(
-        {name: "Type de base: ", value: tier.type},
-        {name: "Temp de recherche", value: `${tier.time * distance}min`}
+        {name: "Type de base: ", value: (tier as any).type},
+        {name: "Temp de recherche", value: `${(tier as any).time * distance}min`}
       );
       await prisma.base.create({
         data: {
           x: distance,
           y: distance,
           factionId: factionData.id,
-          typeId: tier.id,
-          finishAt: String(new Date().getTime() + Number(tier.time * distance)),
+          typeId: (tier as any).id,
+          finishAt: String(new Date().getTime() + Number((tier as any).time * distance)),
           status: "WAITING_MATERIALS",
           startedByPlayerId: player.userId,
         }

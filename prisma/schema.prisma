@@ -81,6 +81,7 @@ model Faction {
 model BaseType {
   id                String @id @default(cuid())
   type              String @unique
+  time              Int
   goldCapacity      Int
   inventoryCapacity Int
   bases             Base[]
@@ -95,10 +96,11 @@ model Base {
   typeId            String
   factionId         String
   startedByPlayerId String
+  finishAt          String
 
   type      BaseType @relation(fields: [typeId], references: [id])
   faction   Faction  @relation(fields: [factionId], references: [id])
-  startedBy Player   @relation(fields: [startedByPlayerId], references: [userId])
+  startedBy Player @relation(fields: [startedByPlayerId], references: [userId])
 
   @@unique([x, y])
 }

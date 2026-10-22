@@ -2,7 +2,7 @@ import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { BaseType, Player } from "../generated/prisma/client";
 
-const researchPlace = async (interaction: ChatInputCommandInteraction) => {
+const build = async (interaction: ChatInputCommandInteraction) => {
   try{
     const distance = interaction.options.getNumber("distance");
     const factionTier = interaction.options.getString("tier");

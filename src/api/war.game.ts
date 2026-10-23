@@ -1,4 +1,4 @@
-import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
+import { ChatInputCommandInteraction, Colors, EmbedBuilder, ModalBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 
 const createWar = async (interaction: ChatInputCommandInteraction) => {
@@ -75,11 +75,11 @@ const surrender = async(interaction: ChatInputCommandInteraction) => {
       }
     });
 
-    if(!userFaction) return await interaction.editReply({content: "You dont have faction. Code: NO_FACTION_FOUND"});
+    if(!userFaction?.factionId) return await interaction.editReply({content: "You dont have faction. Code: NO_FACTION_FOUND"});
 
     const member = await interaction.guild?.members.fetch(user.id);
 
-    if(!member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || !member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))) return await interaction.editReply({content: "Basic error. Code: ERROR"}); 
+    if(!member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || !member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))) return await interaction.editReply({content: "No permission. Code: NO_FACTION_PERMISSION"});     
     let enemieFaction = interaction.options.getString("enemieFactionId");
 
     const war = await prisma.war.findFirst({
@@ -97,9 +97,60 @@ const surrender = async(interaction: ChatInputCommandInteraction) => {
       },
     });
 
-    if(!war) return await interaction.editReply({content: "You war found. Code: NO_WAR_FOUND"});
+    if(!war) return await interaction.editReply({content: "War not found. Code: NO_WAR_FOUND"});
 
+    await prisma.war.delete({
+      where: {
+        id: war.id
+      }
+    });
+
+    let allBase = await prisma.base.findMany({
+      where: {
+        factionId: userFaction.factionId
+      },
+      select: {
+        id: true,
+        x: true,
+        y: true
+      }
+    });
+
+    let numberBaseDel = Number((allBase.length / 2).toFixed(0));
+
+    if (numberBaseDel > 0) {
+      const baseIdsToDelete = allBase.slice(0, numberBaseDel).map(b => b.id);
+
+      await prisma.base.deleteMany({
+        where: {
+          id: {
+            in: baseIdsToDelete
+          }
+        }
+      });
+    }
+
+    const embed = new EmbedBuilder().setTitle("War ended").setColor(Colors.Red).setFooter({text: '~~ Official by governement ~~'}).addFields([
+      {name: "Faction in surrender", value: userFaction.name},
+      {name: "Base destroy number", value: String(numberBaseDel)}
+    ]);
+
+    let factionWar = await prisma.faction.findUnique({
+      where: {
+        id: (enemieFaction as any).factionId
+      }
+    });
+
+    let warChannelSur = await interaction.guild?.channels.fetch(userFaction.faction?.warChannelId as any);
+    let warChannelEnemie = await interaction.guild?.channels.fetch(factionWar?.warChannelId as any);
+
+    if (warChannelSur?.isTextBased()) await warChannelSur.send({embeds: [embed]});
+    if (warChannelEnemie?.isTextBased()) await warChannelEnemie.send({embeds: [embed]});
+
+    return await interaction.editReply({ content: `War ended. ${numberBaseDel} bases have been destroyed.` });
   }catch(error){
     console.error(error);
   }
 }
+
+export default {surrender, createWar}

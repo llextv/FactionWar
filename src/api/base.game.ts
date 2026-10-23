@@ -119,3 +119,5 @@ const checkBuild = async(interaction: ChatInputCommandInteraction) => {
     console.error(error);
   }
 }
+
+export default {checkBuild, build}

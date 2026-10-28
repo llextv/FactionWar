@@ -14,7 +14,7 @@ const enterGame = async(interaction: ChatInputCommandInteraction) => {
       userId: user.id,
       gold: 0,
     }
-  })
+  });
 
   await interaction.guild.members.addRole({role, user, reason: "User enter in the game"});
 };

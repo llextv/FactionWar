@@ -120,4 +120,50 @@ const checkBuild = async(interaction: ChatInputCommandInteraction) => {
   }
 }
 
-export default {checkBuild, build}
+const deleteBuild = async(interaction: ChatInputCommandInteraction) => {
+  try{
+    let user = interaction.user;
+    
+    let baseId = interaction.options.getString("baseId");
+    if(!baseId) return await interaction.editReply({content: "BaseId not found. Code: BASEID_NOT_FOUND"});
+
+    let userFaction = await prisma.player.findUnique({
+      where: {
+        userId: user.id
+      },
+      include: {
+        faction: true
+      }
+    });
+    if(!userFaction) return await interaction.editReply({content: "User havent faction. Code: USER_NOT_HAVE_FACTION"});
+
+    const member = await interaction.guild?.members.fetch(user.id);
+    if(!member) return await interaction.editReply({content: "Member not found. Code: MEMBER_NOT_FOUND"});
+
+    if(member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))){
+      await prisma.base.delete({
+        where: {
+          id: baseId
+        }
+      });
+
+      let factionDiscussChannel = await interaction.guild?.channels.fetch(String(userFaction.faction?.discussChannelId));
+      if(!factionDiscussChannel) return await interaction.editReply({content: "Faction discuss channel not found Code: DISCUSS_CHANNEL_NOT_FOUND"});
+
+      let embed = new EmbedBuilder().setTitle("Base destroyed").setFooter({text: '~~ Official by governement ~~'}).addFields([{
+        name: "Base Id destroyed",
+        value: baseId
+      }])
+
+      if(factionDiscussChannel.isTextBased()) factionDiscussChannel.send({embeds: [embed]});
+      return;
+    }else{
+      return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_PERMISSION"});
+    }
+
+  }catch(error){
+    console.error(error);
+  }
+}
+
+export default {checkBuild, build, deleteBuild}

@@ -43,7 +43,7 @@ const deleteItem = async(interaction: ChatInputCommandInteraction) => {
       },
     });
 
-    
+    // HERE
   }catch(error){
     return await interaction.editReply({content: "Basic Error. Code: BASIC_ERROR"});
   }

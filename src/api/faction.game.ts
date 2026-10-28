@@ -2,6 +2,10 @@ import { ChatInputCommandInteraction, Colors, EmbedBuilder, PermissionFlagsBits,
 import { Faction } from "../types/Faction";
 import { prisma } from "../lib/prisma";
 
+let adminRoleName = process.env.ADMIN_ROLE_NAME;
+if(!adminRoleName) throw new Error("Admin Role Name not found");
+
+
 const createFaction = async(interaction: ChatInputCommandInteraction) => {
   const user = interaction.user;
   const factionName = interaction.options.getString('factionName');
@@ -99,4 +103,52 @@ const createFaction = async(interaction: ChatInputCommandInteraction) => {
   });
 }
 
-export default {createFaction};
+const disbandFaction = async(interaction: ChatInputCommandInteraction) => {
+  try{
+    const user = interaction.user;
+    const factionId = interaction.options.getString("factionId");
+
+    const member = await interaction.guild?.members.fetch(user.id);
+    if(!member) return await interaction.editReply({content: "Member not found. Code: MEMBER_NOT_FOUND"});
+    
+    if(!member?.roles.cache.some(role => role.name === adminRoleName)) return await interaction.editReply({content: "You dont have admin permission. Code: NO_PERMISSION"});
+
+    let faction = await prisma.faction.findUnique({
+      where: {
+        id: String(factionId || "")
+      }
+    });
+
+    if(!faction) return await interaction.editReply({content: "Faction not found. Code: FACTION_NOT_FOUND"});
+
+    let factionRoleMember = await interaction.guild?.roles.fetch(faction.memberRoleId);
+    let factionRoleOfficier = await interaction.guild?.roles.fetch(faction.officierRoleId);
+    let factionRoleChief = await interaction.guild?.roles.fetch(faction.chiefRoleId);
+
+    if(!factionRoleMember || !factionRoleOfficier || !factionRoleChief) return await interaction.editReply({content: "Faction roles not found Code: FACTION_ROLE_NOT_FOUND"});
+
+    let factionBankChannel = await interaction.guild?.channels.fetch(faction.bankChannelId);
+    let factionGeneralChannel = await interaction.guild?.channels.fetch(faction.discussChannelId);
+    let factionWarChannel = await interaction.guild?.channels.fetch(faction.warChannelId);
+
+    if(!factionBankChannel || !factionGeneralChannel || !factionWarChannel) return await interaction.editReply({content: "Faction channels not found. Code: FACTION_CHANNEL_NOT_FOUND"});
+    
+    await factionRoleMember.delete("Faction disband");
+    await factionRoleOfficier.delete("Faction disband");
+    await factionRoleChief.delete("Faction disband");
+
+    await factionBankChannel.delete("Faction disband");
+    await factionGeneralChannel.delete("Faction disband");
+    await factionWarChannel.delete("Faction disband");
+
+    await prisma.faction.delete({
+      where: {
+        id: String(factionId || "")
+      }
+    });
+  }catch(error){
+    console.error(error);
+  }
+}
+
+export default {createFaction, disbandFaction};

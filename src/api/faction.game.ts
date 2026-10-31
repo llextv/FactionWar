@@ -151,4 +151,38 @@ const disbandFaction = async(interaction: ChatInputCommandInteraction) => {
   }
 }
 
-export default {createFaction, disbandFaction};
+const myFaction = async(interaction: ChatInputCommandInteraction) => {
+  try{
+    let user = interaction.user;
+    
+    let faction = await prisma.player.findUnique({
+      where: {
+        userId: user.id
+      },
+      include: {
+        faction: true
+      }
+    });
+
+    if(!faction) return await interaction.editReply({content: "Your are not in a faction. ERROR: ERROR_NOT_IN_FACTION"});
+
+    let embed = await new EmbedBuilder().setTitle("Your faction").setFooter({text: '~~ Official by governement ~~'}).addFields([
+      {name: "Faction Name", value: String(faction.faction?.name)},
+      {name: "Faction ID", value: String(faction.factionId)}
+    ]);
+
+    return await interaction.editReply({embeds: [embed]});
+  }catch(error){
+    console.error(error);
+  }
+}
+
+const inviteInFaction = async(interaction: ChatInputCommandInteraction) => {
+  try{
+    
+  }catch(error){
+    console.error(error);
+  }
+}
+
+export default {createFaction, disbandFaction, myFaction};

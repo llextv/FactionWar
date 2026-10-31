@@ -160,7 +160,6 @@ const deleteBuild = async(interaction: ChatInputCommandInteraction) => {
     }else{
       return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_PERMISSION"});
     }
-
   }catch(error){
     console.error(error);
   }

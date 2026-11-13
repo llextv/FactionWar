@@ -179,10 +179,56 @@ const myFaction = async(interaction: ChatInputCommandInteraction) => {
 
 const inviteInFaction = async(interaction: ChatInputCommandInteraction) => {
   try{
+    let user = interaction.user;
+    let invitedUser = interaction.options.getUser("user");
+
+    if(!user || !invitedUser) return await interaction.editReply({content: "Invalid options. ERROR: INVALID_OPTIONS"});
+
+    let factionUser = await prisma.player.findUnique({
+      where: {
+        userId: user.id
+      },
+      include: {
+        faction: true
+      }
+    });
+
+    const member = await interaction.guild?.members.fetch(user.id);
+    const invitedMember = await interaction.guild?.members.fetch(invitedUser.id);
+    if(!invitedMember) return await interaction.editReply({content: "Invited member not found. ERROR: INVITED_MEMBER_NOT_FOUND"})
+
+    if(!member?.roles.cache.some(role => role.name === (factionUser?.faction?.name + "-officier")) || !member?.roles.cache.some(role => role.name === (factionUser?.faction?.name + "-chief"))) return await interaction.editReply({content: "You have not permission to invite player. ERROR: NO_PERMISSION"});
+
+    let factionInvite = await prisma.player.findUnique({
+      where: {
+        userId: invitedUser.id
+      },
+      include: {
+        faction: true
+      }
+    });
+
+    if(!factionInvite) return await interaction.editReply({content: "Member not found. ERROR: MEMBER_NOT_FOUND"});
+    if(factionInvite.faction) return await interaction.editReply({content: "Player alrealy have a faction, please leave it first. ERROR: PLAYER_ALREALY_HAVE_FACTION"});
+
+    await prisma.player.update({
+      data: {
+        factionId: factionUser?.factionId
+      },
+      where: {
+        userId: invitedUser.id
+      }
+    });
     
+    let memberRole = await interaction.guild?.roles.fetch(String((factionInvite?.faction as any)?.memberRoleId));
+    if(!memberRole) return await interaction.editReply({content: "Invalid faction configuration. ERROR: INVALID_FACTION_CONFIG"});
+
+    await invitedMember.roles.add(memberRole);
+
+    return await interaction.editReply({content: "Member added successfully"});
   }catch(error){
     console.error(error);
   }
 }
 
-export default {createFaction, disbandFaction, myFaction};
+export default {createFaction, disbandFaction, myFaction, inviteInFaction};

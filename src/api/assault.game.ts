@@ -1,8 +1,13 @@
 import { ChatInputCommandInteraction, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
+import { getGuild } from "../lib/helpers";
 
 
-const makeAssault = async (interaction: ChatInputCommandInteraction) => {
+const makeAssault = async(interaction: ChatInputCommandInteraction) => {
+  const guild = getGuild();
+}
+
+const makeAssault1 = async (interaction: ChatInputCommandInteraction) => {
   try{
     let warId = interaction.options.getString("warId");
     if(!warId) return await interaction.editReply({content: "Parameters not found. Code: PARAMETERS_NOT_FOUND"});
@@ -39,7 +44,6 @@ const makeAssault = async (interaction: ChatInputCommandInteraction) => {
     // wait 10 min
 
     // calculate winner
-    
   }catch(error){
     console.error(error);
   }

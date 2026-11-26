@@ -10,6 +10,7 @@ datasource db {
 enum BaseStatus {
   BUILD
   WAITING_MATERIALS
+  ACTIVE
   BREAK
 }
 
@@ -26,7 +27,8 @@ model Player {
   gold   Int    @default(0)
 
   factionId String?
-  faction   Faction? @relation("FactionPlayers", fields: [factionId], references: [id])
+  // Si la faction est supprimée, le joueur reste inscrit mais sans faction.
+  faction   Faction? @relation("FactionPlayers", fields: [factionId], references: [id], onDelete: SetNull)
 
   items    PlayerItem[]
   bases    Base[]
@@ -59,6 +61,7 @@ model PlayerItem {
 model Faction {
   id                String  @id @default(cuid())
   name              String  @unique
+  gold              Int     @default(0)
   memberRoleId      String
   officierRoleId    String
   chiefRoleId       String
@@ -95,14 +98,16 @@ model Base {
 
   typeId            String
   factionId         String
-  startedByPlayerId String
-  finishAt          String
+  startedByPlayerId String?
+  // Date de fin de construction (avant : String, ce qui empêchait toute requête).
+  finishAt          DateTime
 
   type      BaseType @relation(fields: [typeId], references: [id])
-  faction   Faction  @relation(fields: [factionId], references: [id])
-  startedBy Player @relation(fields: [startedByPlayerId], references: [userId])
+  faction   Faction  @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  startedBy Player?  @relation(fields: [startedByPlayerId], references: [userId], onDelete: SetNull)
 
   @@unique([x, y])
+  @@index([status, finishAt])
 }
 
 model MateriauxFarming {
@@ -121,11 +126,12 @@ model War {
   id                String    @id @default(cuid())
   startedAt         DateTime  @default(now())
   endedAt           DateTime?
+  winnerFactionId   String?
   attackerFactionId String
   defenderFactionId String
 
-  attackerFaction Faction @relation("AttackerFaction", fields: [attackerFactionId], references: [id])
-  defenderFaction Faction @relation("DefenderFaction", fields: [defenderFactionId], references: [id])
+  attackerFaction Faction @relation("AttackerFaction", fields: [attackerFactionId], references: [id], onDelete: Cascade)
+  defenderFaction Faction @relation("DefenderFaction", fields: [defenderFactionId], references: [id], onDelete: Cascade)
 
   assaults Assault[]
 }
@@ -138,7 +144,7 @@ model Assault {
   playerId String
 
   war    War    @relation(fields: [warId], references: [id], onDelete: Cascade)
-  player Player @relation(fields: [playerId], references: [userId])
+  player Player @relation(fields: [playerId], references: [userId], onDelete: Cascade)
 
   items AssaultItem[]
 }

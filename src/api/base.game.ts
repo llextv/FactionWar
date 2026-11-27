@@ -1,81 +1,58 @@
-import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
+import { Base, ChatInputCommandInteraction, Colors, discordSort, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { BaseType, Player } from "../generated/prisma/client";
+import { gameEmbed, GameError, getPlayerInFaction, requireStaff, unixTime } from "../lib/helpers";
 
-const build = async (interaction: ChatInputCommandInteraction) => {
-  try{
-    const distance = interaction.options.getNumber("distance");
-    const factionTier = interaction.options.getString("tier");
-    if(!distance) return await interaction.editReply({content: "Invalid Distance. Code: INVALID_DISTANCE"});
-    if(!factionTier) return await interaction.editReply({content: "Invalid Tier. Code: INVALID_BASE_TIER"});
+const build = async(interaction: ChatInputCommandInteraction) => {
+  const distance = interaction.options.getInteger("distance", true);
+  const tierInput = interaction.options.getString("tier", true);
 
-    let allTierBdd = await prisma.baseType.findMany();
-    let tierId: string[] = [];
-    let tier: BaseType | null = null;
+  const {player, faction} = await getPlayerInFaction(interaction.user.id);
+  await requireStaff(interaction, faction);
 
-    allTierBdd.forEach((v, i) => {
-      tierId.push(v.id);
-      if(v.id == factionTier) tier = v;
-    });
-    
-    if(!tier) return await interaction.editReply({content: "Invalid Tier. Code: INVALID_BASE_TIER"});
 
-    if(!(tierId.includes(factionTier))) return await interaction.editReply({content: "Invalid Tier. Code: INVALID_BASE_TIER"});
-
-    const user = interaction.user;
-    const factionBdd = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      }
-    });
-
-    if(!factionBdd) return await interaction.editReply({content: "You dont have Faction. Code: NO_PLAYER_FACTION"});
-
-    let userFactionId = factionBdd.factionId;
-    if(!userFactionId) return await interaction.editReply({content: "You dont have Faction. Code: NO_PLAYER_FACTION"});
-
-    const factionData = await prisma.faction.findUnique({
-      where: {
-        id: userFactionId
-      }
-    });
-
-    const player = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      }
-    });
-    if(!player) return await interaction.editReply({content: "Invalid Player. Code: INVALID_PLAYER"});
-
-    if(!factionData) return await interaction.editReply({content: "You dont have Faction. Code: FACTION_NOT_FOUND"});
-
-    const member = await interaction.guild?.members.fetch(user.id);
-    if(!member) return await interaction.editReply({content: "Member not found. Code: MEMBER_NOT_FOUND"});
-
-    if(member?.roles.cache.some(role => role.name === (factionData?.name + "-officier")) || member?.roles.cache.some(role => role.name === (factionData?.name + "-chief"))){
-      const searchEmbed = new EmbedBuilder().setTitle("Recherche d'emplacement pour la base").setColor(Colors.Blurple).setFooter({text: '~~ Official by governement ~~'}).addFields(
-        {name: "Type de base: ", value: (tier as any).type},
-        {name: "Temp de recherche", value: `${(tier as any).time * distance}min`}
-      );
-      await prisma.base.create({
-        data: {
-          x: distance,
-          y: distance,
-          factionId: factionData.id,
-          typeId: (tier as any).id,
-          finishAt: String(new Date().getTime() + Number((tier as any).time * distance)),
-          status: "WAITING_MATERIALS",
-          startedByPlayerId: player.userId,
-        }
-      })
-      interaction.editReply({embeds: [searchEmbed]});
-    }else{
-      return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_PERMISSION"});
+  const tier = await prisma.baseType.findFirst({
+    where: {
+      OR: [
+        {id: tierInput},
+        {type: tierInput}
+      ]
     }
-  }catch(error){
-    console.error(error);
+  });
+  if(!tier) throw new GameError("Invalid base type", "INVALID_BASE_TIRE");
+
+  const min = tier.time * distance;
+  const finishAt = new Date(Date.now() + min * 60000);
+
+  let base: Base | null = null;
+  for(let attempt = 0; attempt < 10 && !base; attempt++){
+    const angl = Math.random() * Math.PI * 2;
+    try{
+      base = await prisma.base.create({
+        data: {
+          x: Math.round(Math.cos(angl) * distance),
+          y: Math.round(Math.sin(angl) * distance),
+          status: "BUILD",
+          finishAt,
+          typeId: tier.id,
+          factionId: faction.id,
+          startedByPlayerId: player.userId
+        }
+      });
+    }catch(error){
+      throw new GameError("Game attempt error", String(error));
+    }
+    if(!base) throw new GameError("No available space at this distance", "NO_SLOT");
+
+    const embed = gameEmbed("Construction lancée", Colors.Blurple).addFields(
+      { name: "Type de base", value: tier.type, inline: true },
+      { name: "Position", value: `x=${base.x}, y=${base.y}`, inline: true },
+      { name: "Durée", value: `${min} min`, inline: true },
+      { name: "Fin", value: `<t:${unixTime(finishAt)}:R>` }
+    );
+    await interaction.editReply({embeds: [embed]});
   }
-};
+}
 
 const checkBuild = async(interaction: ChatInputCommandInteraction) => {
   try{

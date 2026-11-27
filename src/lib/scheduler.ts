@@ -3,7 +3,7 @@ import { gameEmbed, GameError } from "./helpers";
 import { prisma } from "./prisma";
 
 
-const TICK_MES = 30_000;
+const TICK_MES = 30000;
 
 const finishBuilds = async(client: Client) => {
   try{

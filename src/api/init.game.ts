@@ -1,100 +1,123 @@
 import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
-
-let adminRolename = process.env.ADMIN_ROLE_NAME;
+import { fetchMember, gameEmbed, GameError, getGuild, getPlayer, requireAdmin } from "../lib/helpers";
 
 const enterGame = async(interaction: ChatInputCommandInteraction) => {
-  const user = interaction.user;
-  if(!interaction.guild?.roles) return await interaction.editReply({content: "Game not configured for this guild. Code: INTERACTION_GUILD_ROLE_NOT_FOUND"});
-  let role = (await interaction.guild?.roles.fetch()).find((role) => role.name === process.env.GAME_ROLE);
+  const guild = getGuild(interaction);
+  const roleName = process.env.GAME_ROLE;
+  if(!roleName) throw new GameError("Not configured game", "GAME_ROLE_UNDEFINED");
 
-  if(!role) return await interaction.editReply({content: "Game not configured for this guild. Code: PLAYER_ROLE_NOT_FOUND"});
+  const role = (await guild.roles.fetch()).find((r) => r.name === roleName);
+  if(!role) throw new GameError("Not configured game", "GAME_ROLE_UNDEFINED");
+
+  const existing = await prisma.player.findUnique({where: {
+    userId: interaction.user.id
+  }});
+  if(existing) throw new GameError("Alrealy registered", "ALREADY_REGISTERED");
+
+  const member = await fetchMember(interaction);
 
   await prisma.player.create({
     data: {
-      name: user.displayName,
-      userId: user.id,
-      gold: 0,
+      userId: interaction.user.id,
+      name: interaction.user.displayName,
+      gold: 0
     }
   });
 
-  await interaction.guild.members.addRole({role, user, reason: "User enter in the game"});
-};
-
-const deletePlayer = async(interaction: ChatInputCommandInteraction) => {
   try{
-    let user = interaction.user;
-    let option = interaction.options.getUser("player");
-
-    let member = await interaction.guild?.members.fetch(user);
-    if(!member) return await interaction.editReply({content: "Member not found. Error: MEMBER_OPTION_NOT_FOUND"});
-
-    if(!option) return await interaction.editReply({content: "Member option not found. Error: MEMBER_OPTION_NOT_FOUND"});
-    if(!member?.roles.cache.some(role => role.name === adminRolename)) return await interaction.editReply({content: "You have not admin permission. Error: NO_ADMIN_PERMISSION"})
-
-    // HERE
-
+    await member.roles.add(role, "Player is in game");
+  }catch(error){
     await prisma.player.delete({
       where: {
-        userId: option.id
+        userId: interaction.user.id
       }
     });
-
-    return await interaction.editReply({content: "Player deleted from the game"});
-  }catch(error){
-    console.error(error);
+    throw error;
   }
+
+  await interaction.editReply({
+    embeds: [
+      gameEmbed("Welcome to the game", Colors.Green).setDescription(
+        "Create your faction with /faction-create or join an existing one"
+      )
+    ]
+  });
 }
 
-const getPlayer = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
-    let options = interaction.options.getUser("user");
-    if(!user || !options) return await interaction.editReply({content: "Member not found. ERROR: PLAYER_OPTION_NOT_FOUND"});
+const deletePlayer = async(interaction: ChatInputCommandInteraction) => {
+  await requireAdmin(interaction);
+  const guild = getGuild(interaction);
+  const target = interaction.options.getUser("user", true);
 
-    let player = await prisma.player.findUnique({
-      where: {
-        userId: options.id
+  const player = await prisma.player.findUnique({
+    where: {
+      userId: target.id
+    },
+    include: {
+      faction: true,
+      createdFactions: {
+        select: {
+          id: true
+        }
       }
-    });
+    }
+  });
+  if(!player) throw new GameError("This player is not registered in this game", "PLAYER_NOT_FOUND");
 
-    if(!player) return await interaction.editReply({content: "Player not found in the game. ERROR: PLAYER_OPTION_NOT_EXIST"});
-
-    const embed = new EmbedBuilder().setTitle("Player information").setDescription(player.name).setColor(Colors.Fuchsia).addFields([
-      {name: "Id", value: player.userId},
-      {name: "Registered Name", value: player.name},
-      {name: "Faction ID", value: String(player.factionId)},
-      {name: "Gold", value: String(player.gold) + "$"}
-    ]);
-
-    if(!embed) return await interaction.editReply({content: "Embed not found. ERROR: EMBED_NOT_FOUND"});
-
-    return await interaction.editReply({embeds: [embed]});
-  }catch(error){
-    console.error(error);
+  if(player.createdFactions.length > 0){
+    throw new GameError("Player is owner of a faction, please disband it before", "PLAYER_OWN_FACTION");
   }
+  await prisma.player.delete({where: {
+    userId: target.id
+  }});
+
+  const member = await guild.members.fetch(target.id).catch(() => null);
+  if(member){
+    const factionRolesId = player.faction ? [player.faction.memberRoleId, player.faction.officierRoleId, player.faction.chiefRoleId] : [];
+    const toRemove = member.roles.cache.filter((role) => role.name === process.env.GAME_ROLE || factionRolesId.includes(role.id));
+    if(toRemove.size > 0) await member.roles.remove(toRemove).catch(console.error);
+  }
+
+  await interaction.editReply({content: `${player.name} was removed from game`});
+}
+
+const getPlayerFn = async(interaction: ChatInputCommandInteraction) => {
+  const target = interaction.options.getUser("user") ?? interaction.user;
+  const player = await prisma.player.findUnique({
+    where: {
+      userId: target.id,
+    },
+    include: {
+      faction: true,
+    }
+  });
+  if(!player) throw new GameError("Player is not in the game", "PLAYER_NOT_FOUND");
+
+  const embed = gameEmbed("Player informations", Colors.Fuchsia).setDescription(player.name).addFields(
+    {name: "ID", value: player.userId, inline: true},
+    {name: "Registered name", value: player.name, inline: true},
+    {name: "Faction", value: player.faction?.name ?? "No Faction", inline: true},
+    {name: "Gold", value: `${player.gold}$`, inline: true}
+  );
+  await interaction.editReply({embeds: [embed]});
 }
 
 const renamePlayer = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
-    let newName = interaction.options.getString("newName");
-    
-    if(!user || !newName) return await interaction.editReply({content: "New Name or User not found. ERROR: OPTIONS_NOT_FOUND"});
+  const name = interaction.options.getString("name", true).trim();
+  if(name.length < 2 ||name.length > 32) throw new GameError("Name must be from 2 to 32 chars", "INVALID_SIZE_NAME");
+  await getPlayer(interaction.user.id);
+  await prisma.player.update({
+    where: {
+      userId: interaction.user.id
+    },
+    data: {
+      name
+    }
+  });
+  await interaction.editReply({
+    content: `New name registered: **${name}**`
+  })
+}
 
-    await prisma.player.update({
-      where: {
-        userId: user.id
-      },
-      data: {
-        name: newName
-      }
-    });
-
-    return await interaction.editReply({content: "New name updated !"});
-  }catch(error){
-    console.error(error);
-  }
-};
-
-export default {enterGame, deletePlayer, getPlayer, renamePlayer}
+export default {enterGame, deletePlayer, getPlayerFn, renamePlayer}

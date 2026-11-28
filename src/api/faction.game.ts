@@ -1,106 +1,135 @@
-import { ChatInputCommandInteraction, Colors, EmbedBuilder, PermissionFlagsBits, User } from "discord.js";
+import { ChannelType, ChatInputCommandInteraction, Colors, EmbedBuilder, PermissionFlagsBits, User } from "discord.js";
 import { Faction } from "../types/Faction";
 import { prisma } from "../lib/prisma";
+import { fetchMember, gameEmbed, GameError, getGuild, getPlayer } from "../lib/helpers";
 
-let adminRoleName = process.env.ADMIN_ROLE_NAME;
-if(!adminRoleName) throw new Error("Admin Role Name not found");
+const VIEW = PermissionFlagsBits.ViewChannel;
+const SEND = PermissionFlagsBits.SendMessages;
+const readWrite = (id: string) => ({id, allow: [VIEW,SEND]});
+const readOnly = (id: string) => ({id, allow: [VIEW], deny: [SEND]});
 
 
 const createFaction = async(interaction: ChatInputCommandInteraction) => {
-  const user = interaction.user;
-  const factionName = interaction.options.getString('factionName');
-  if(!factionName) return await interaction.editReply({content: "Pas de name de faction défini. Code: NO_FACTION_NAME"})
-  if(!interaction.guild) return await interaction.editReply({content: "Game not configured for this guild. Code: INTERACTION_GUILD_ROLE_NOT_FOUND"})
+  const guild = getGuild(interaction);
+  const name = interaction.options.getString("name", true).trim();
 
-  // create faction role
-  const memberRole = await interaction.guild.roles.create({name: factionName + "-member"});
-  const officierRole = await interaction.guild.roles.create({name: factionName + "-officier"});
-  const chiefRole = await interaction.guild.roles.create({name: factionName + "-chief"});
+  if(name.length < 3 || name.length > 20) throw new GameError("Invalid name", "INVALID_FACTION_NAME");
 
-  // create discussion faction channel
-  
-  let discussChannel = await interaction.guild.channels.create({name: factionName + "-discuss", permissionOverwrites: [
-    {
-      id: memberRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: officierRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: chiefRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: interaction.guild.roles.everyone,
-      allow: []
-    },
-  ]});
-  // create war faction channel
-  let warChannel = await interaction.guild.channels.create({name: factionName + "-war", permissionOverwrites: [
-    {
-      id: memberRole.id,
-      allow: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: officierRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: chiefRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: interaction.guild.roles.everyone,
-      allow: []
-    },
-  ]});
-  // create bank faction channel
-  let bankChannel = await interaction.guild.channels.create({name: factionName + "-bank", permissionOverwrites: [
-    {
-      id: memberRole.id,
-      allow: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: officierRole.id,
-      allow: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: chiefRole.id,
-      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: interaction.guild.roles.everyone,
-      allow: []
-    },
-  ]});
+  const player = await getPlayer(interaction.user.id);
+  if(player.factionId) throw new GameError("You alrealy have a faction", "ALREALY_IN_FACTION");
+  if(await prisma.faction.findUnique({
+    where: {name}
+  })) throw new GameError("Faction name alrealy taken", "CHANGE_FACTION_NAME");
 
-  const bankEmbed = new EmbedBuilder().setColor(Colors.Yellow).setTitle("Banque de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
-    {name: 'Base1', value: '0$'}
-  );
-  let bankMessage = await bankChannel.send({embeds: [bankEmbed]});
+  const member = await fetchMember(interaction);
+  const botId = interaction.client.user.id;
 
-  const warEmbed = new EmbedBuilder().setColor(Colors.Red).setTitle("Démocratie de " + factionName).setFooter({text: '~~ Official by governement ~~'}).addFields(
-    {name: "War", value: ""},
-    {name: "Alliances", value: ""}
-  );
-  let warMessage = await warChannel.send({embeds: [warEmbed]});
+  const everyoneHid = {
+    id: guild.roles.everyone.id, 
+    deny: [VIEW]
+  };
+  const botAccess = {
+    id: botId,
+    allow: [VIEW, SEND, PermissionFlagsBits.EmbedLinks]
+  };
 
-  await prisma.faction.create({
-    data: {
-      name: factionName,
-      bankChannelId: bankChannel.id,
-      chiefRoleId: chiefRole.id,
-      discussChannelId: discussChannel.id,
-      memberRoleId: memberRole.id,
-      officierRoleId: officierRole.id,
-      warChannelId: warChannel.id,
-      bankMessageId: bankMessage.id,
-      createdByPlayerId: user.id,
-      warMessageId: warMessage.id,
-    }
-  });
+  const created: { delete(reason?: string): Promise<unknown>}[] = [];
+
+  try{
+    const memberRole = await guild.roles.create({name: `${name}-member`});
+    created.push(memberRole);
+    const officierRole = await guild.roles.create({name: `${name}-officier`});
+    created.push(officierRole);
+    const chiefRole = await guild.roles.create({name: `${name}-chief`});
+    created.push(chiefRole);
+
+    const discussChannel = await guild.channels.create({
+      name: `${name}-discuss`,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        everyoneHid,
+        botAccess,
+        readWrite(memberRole.id),
+        readWrite(officierRole.id),
+        readWrite(chiefRole.id),
+      ],
+    });
+    created.push(discussChannel);
+
+    const warChannel = await guild.channels.create({
+      name: `${name}-war`,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        everyoneHid,
+        botAccess,
+        readOnly(memberRole.id),
+        readOnly(officierRole.id),
+        readOnly(chiefRole.id),
+      ]
+    });
+    created.push(warChannel);
+
+    const bankChannel = await guild.channels.create({
+      name: `${name}-bank`,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        everyoneHid,
+        botAccess,
+        readOnly(memberRole.id),
+        readOnly(officierRole.id),
+        readWrite(chiefRole.id)
+      ]
+    });
+    created.push(bankChannel);
+
+    const bankMessage = await bankChannel.send({
+      embeds: [gameEmbed(`Bank of ${name}`, Colors.Yellow).addFields({name: 'Or', value: "0$"})]
+    });
+
+    const warMessage = await warChannel.send({
+      embeds: [
+        gameEmbed(`Relations of ${name}`, Colors.Red).addFields(
+          {name: "Actual War", value: "No"},
+          {name: "Alliances", value: "No"}
+        )
+      ]
+    });
+
+    await member.roles.add([memberRole, chiefRole]);
+    await prisma.faction.create({
+      data: {
+        name,
+        gold: 0,
+        memberRoleId: memberRole.id,
+        officierRoleId: officierRole.id,
+        chiefRoleId: chiefRole.id,
+        discussChannelId: discussChannel.id,
+        bankChannelId: bankChannel.id,
+        bankMessageId: bankMessage.id,
+        warChannelId: warChannel.id,
+        warMessageId: warMessage.id,
+        createdByPlayerId: player.userId,
+        players: {
+          connect: {
+            userId: player.userId
+          }
+        }
+      }
+    });
+
+    await interaction.editReply({
+      embeds: [
+        gameEmbed("Created faction", Colors.Green).addFields(
+          {name: "Name", value: name, inline: true},
+          {name: "Chief", value: `<@${player.userId}>`, inline: true},
+          {name: "Channels", value: `${discussChannel} ${warChannel}, ${bankChannel}`}
+        )
+      ]
+    })
+  }catch(error){
+    await Promise.allSettled(created.map((object) => object.delete("Faction creation undo")));
+    throw error;
+  }
 }
 
 const disbandFaction = async(interaction: ChatInputCommandInteraction) => {

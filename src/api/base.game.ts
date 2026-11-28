@@ -1,7 +1,15 @@
-import { Base, ChatInputCommandInteraction, Colors, discordSort, EmbedBuilder } from "discord.js";
+import { AutocompleteInteraction, Base, ChatInputCommandInteraction, Colors, discordSort, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { BaseType, Player } from "../generated/prisma/client";
-import { gameEmbed, GameError, getPlayerInFaction, requireStaff, unixTime } from "../lib/helpers";
+import { gameEmbed, GameError, getGuild, getPlayerInFaction, requireStaff, sendToChannel, unixTime } from "../lib/helpers";
+
+const STATUS_LABEL: Record<string,string> = {
+  BUILD: "In building",
+  WAITING_MATERIALS: "Waiting materials",
+  ACTIVE: "Active",
+  BREAK: "Destroyed"
+}
+
 
 const build = async(interaction: ChatInputCommandInteraction) => {
   const distance = interaction.options.getInteger("distance", true);
@@ -55,91 +63,87 @@ const build = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const checkBuild = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    const user = interaction.user;
+  const {faction} = await getPlayerInFaction(interaction.user.id);
 
-    const faction = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      }
-    });
+  const bases = await prisma.base.findMany({
+    where: {
+      factionId: faction.id
+    },
+    include: {
+      type: true
+    },
+    orderBy: {
+      finishAt: 'asc'
+    },
+    take: 25
+  });
 
-    if(!faction) return await interaction.editReply({content: "Invalid Faction. Code: INVALID_FACTION"});
+  const embed = gameEmbed(`Bases of ${faction.name}`, Colors.Blurple);
 
-    const base = await prisma.base.findMany({
-      where: {
-        factionId: faction.userId
-      }
-    });
-
-    let field: {name: string, value: string}[] = [];
-
-    base.forEach((v, i) => {
-      let time = Number(v.finishAt) - new Date().getTime();
-      if(time <= 0) field.push({name: `Base x=${v.x} et y=${v.y} temp restant: `, value: `${time}ms`});
-    });
-
-    let searchEmbed;
-
-    if(field.length <= 0){
-      searchEmbed = new EmbedBuilder().setTitle("Recherche d'emplacement pour la base").setColor(Colors.Blurple).setFooter({text: '~~ Official by governement ~~'}).addFields(
-        {name: "Aucune base en construction", value: "0"}
-      );
-    }else{
-      searchEmbed = new EmbedBuilder().setTitle("Recherche d'emplacement pour la base").setColor(Colors.Blurple).setFooter({text: '~~ Official by governement ~~'}).addFields(
-        field
-      );
-    };
-
-    await interaction.editReply({embeds: [searchEmbed]})
-  }catch(error){
-    console.error(error);
+  if(bases.length === 0){
+    embed.setDescription("No base actually. Use /base-build ");
+  }else {
+    embed.addFields(
+      bases.map((b) => ({
+        name: `${b.type.type} (${b.x}, ${b.y})`,
+        value: b.status === "BUILD" ? `${STATUS_LABEL.BUILD}, end at <t:${unixTime(b.finishAt)}:R>` : STATUS_LABEL[b.status] ?? b.status,
+      }))
+    )
   }
+
+  await interaction.editReply({embeds: [embed]});
 }
 
 const deleteBuild = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
-    
-    let baseId = interaction.options.getString("baseId");
-    if(!baseId) return await interaction.editReply({content: "BaseId not found. Code: BASEID_NOT_FOUND"});
+  const guild = getGuild(interaction);
+  const baseId = interaction.options.getString("base", true);
 
-    let userFaction = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      },
-      include: {
-        faction: true
-      }
-    });
-    if(!userFaction) return await interaction.editReply({content: "User havent faction. Code: USER_NOT_HAVE_FACTION"});
+  const {faction} = await getPlayerInFaction(interaction.user.id);
+  await requireStaff(interaction, faction);
 
-    const member = await interaction.guild?.members.fetch(user.id);
-    if(!member) return await interaction.editReply({content: "Member not found. Code: MEMBER_NOT_FOUND"});
+  const base = await prisma.base.findFirst({where: {
+    id: baseId,
+    factionId: faction.id
+  }});
+  if(!base) throw new GameError("Base not found in this faction", "BASE_NOT_FOUND");
 
-    if(member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))){
-      await prisma.base.delete({
-        where: {
-          id: baseId
-        }
-      });
+  await prisma.base.delete({where: {
+    id: base.id
+  }});
+  const embed = gameEmbed("Destroyed base", Colors.Orange).addFields({
+    name: "Position",
+    value: `x=${base.x}, y=${base.y}`
+  });
+  await sendToChannel(guild, faction.discussChannelId, {embeds: [embed]});
 
-      let factionDiscussChannel = await interaction.guild?.channels.fetch(String(userFaction.faction?.discussChannelId));
-      if(!factionDiscussChannel) return await interaction.editReply({content: "Faction discuss channel not found Code: DISCUSS_CHANNEL_NOT_FOUND"});
-
-      let embed = new EmbedBuilder().setTitle("Base destroyed").setFooter({text: '~~ Official by governement ~~'}).addFields([{
-        name: "Base Id destroyed",
-        value: baseId
-      }])
-
-      if(factionDiscussChannel.isTextBased()) factionDiscussChannel.send({embeds: [embed]});
-      return;
-    }else{
-      return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_PERMISSION"});
-    }
-  }catch(error){
-    console.error(error);
-  }
+  await interaction.editReply({content: `Base (${base.x}, ${base.y}) destroyed`});
 }
 
-export default {checkBuild, build, deleteBuild}
+const autocompleteTier = async(interaction: AutocompleteInteraction) => {
+  const focused = interaction.options.getFocused().toLowerCase();
+  const tiers = await prisma.baseType.findMany();
+  await interaction.respond(tiers.filter((t) => t.type.toLocaleLowerCase().includes(focused)).slice(0,25).map((t) => ({name: `${t.type} min per distance unit`, value: t.id})));
+}
+
+const autocompleteBase = async(interaction: AutocompleteInteraction) => {
+  const player = await prisma.player.findUnique({where: {
+    userId: interaction.user.id
+  }});
+  if(!player?.factionId) return interaction.respond([]);
+
+  const bases = await prisma.base.findMany({
+    where: {
+      factionId: player.factionId
+    },
+    include: {
+      type: true
+    },
+    take: 25
+  });
+  await interaction.respond(bases.map((b) => ({
+    name: `${b.type.type} (${b.x}, ${b.y}) - ${STATUS_LABEL[b.status] ?? b.status}`, 
+    value: b.id
+  })));
+}
+
+export default {checkBuild, build, deleteBuild, autocompleteTier, autocompleteBase}

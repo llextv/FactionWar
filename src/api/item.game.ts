@@ -1,110 +1,146 @@
-import { ChatInputCommandInteraction } from "discord.js";
+import { AutocompleteFocusedOption, AutocompleteInteraction, ChatInputCommandInteraction, Colors } from "discord.js";
 import { prisma } from "../lib/prisma";
+import { Prisma } from "../generated/prisma/client";
+import { gameEmbed, GameError, getPlayer } from "../lib/helpers";
 
-const deleteItem = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
-    let qt = interaction.options.getNumber("quantity");
-    let itemId = interaction.options.getString("itemId");
-    if(!qt || !itemId) throw new Error("Error options");
+type Tx = Prisma.TransactionClient;
 
-    const inventory = await prisma.playerItem.findUnique({
-      where: {
-        playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
-      },
-    });
-
-    if (!inventory || inventory.quantity < qt) throw new Error("Qt error");
-
-    const remaining = inventory.quantity - qt;
-
-    const userInventory = remaining === 0 ? await prisma.playerItem.delete({
-      where: {
-        playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
-      },
-    }) : await prisma.playerItem.update({
-      where: {
-        playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
-      },
-      data: {
-        quantity: {
-          decrement: qt,
-        },
-      },
-    });
-
-    return await interaction.editReply({content: "Item deleted successfuly"});
-  }catch(error){
-    return await interaction.editReply({content: "Basic Error. Code: BASIC_ERROR"});
+const removeFromInventory = async(tx: Tx, playerId: string, itemId: string, qt: number) => {
+  const result = await tx.playerItem.updateMany({
+    where: {
+      playerId,
+      itemId,
+      quantity: {
+        gte: qt
+      }
+    },
+    data: {
+      quantity: {
+        decrement: qt
+      }
+    }
+  });
+  if(result.count === 0){
+    throw new GameError("Invalid quantity", "NO_ENOUGH_ITEMS");
   }
+  await tx.playerItem.deleteMany({where: {
+    playerId,
+    itemId,
+    quantity: {
+      lte: 0
+    }
+  }});
+}
+
+const getItem = async(itemId: string) => {
+  const item = await prisma.item.findUnique({
+    where: {
+      id: itemId
+    }
+  });
+  if(!item) throw new GameError("Item not found", "ITEM_NOT_FOUND");
+  return item;
+}
+
+const deleteItem = async(interaction: ChatInputCommandInteraction) => { 
+  const qt = interaction.options.getInteger("quantity", true);
+  const itemId = interaction.options.getString("item", true);
+
+  await getPlayer(interaction.user.id);
+  const item = await getItem(itemId);
+
+  await prisma.$transaction((tx) => removeFromInventory(tx, interaction.user.id, item.id, qt));
+  await interaction.editReply({
+    content: `${qt} x **${item.name} deleted**`
+  });
 }
 
 const giveItem = async(interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
+  const qt = interaction.options.getInteger("quantity", true);
+  const itemId = interaction.options.getString("item", true);
+  const target = interaction.options.getUser("user", true);
 
-    let qt = interaction.options.getNumber("quantity");
-    let itemId = interaction.options.getString("itemId");
-    let userO = interaction.options.getUser("user");
-    if(!qt || !itemId) throw new Error("Error options");
+  if(target.id === interaction.user.id) throw new GameError("You cannot give item to you", "INVALID_TARGET");
+  if(target.bot) throw new GameError("You cannot give item to a bot", "INVALID_TARGET");
 
-    const inventory = await prisma.playerItem.findUnique({
+  await getPlayer(interaction.user.id);
+  const receiver = await prisma.player.findUnique({
+    where: {
+      userId: target.id
+    }
+  });
+  if(!receiver) throw new GameError("Receiver not in the game", "RECEIVER_NOT_FOUND");
+
+  const item = await getItem(itemId);
+
+  await prisma.$transaction(async (tx) => {
+    await removeFromInventory(tx, interaction.user.id, item.id, qt);
+    await tx.playerItem.upsert({
       where: {
         playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
+          playerId: target.id,
+          itemId: item.id
+        }
       },
-    });
-
-    if (!inventory || inventory.quantity < qt) throw new Error("Qt error");
-
-    const remaining = inventory.quantity - qt;
-
-    const userInventory = remaining === 0 ? await prisma.playerItem.delete({
-      where: {
-        playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
+      create: {
+        playerId: target.id,
+        itemId: item.id,
+        quantity: qt
       },
-    }) : await prisma.playerItem.update({
-      where: {
-        playerId_itemId: {
-          playerId: user.id,
-          itemId: itemId ?? "",
-        },
-      },
-      data: {
+      update: {
         quantity: {
-          decrement: qt,
-        },
-      },
-    });
-
-    await prisma.playerItem.create({
-      where: {
-        playerId: userO?.id
-      },
-      data: {
-        quantity:qt,
-        playerId: userO?.id,
-        itemId: itemId,
+          increment: qt
+        }
       }
     });
-    return await interaction.editReply({content: "Item gived successfuly"});
-  }catch(error){
-    return await interaction.editReply({content: "Basic Error. Code: BASIC_ERROR"});
-  }
+  });
+  await interaction.editReply({
+    content: `You have gift ${qt} x **${item.name}** to ${target}`
+  });
 }
 
-export default {deleteItem, giveItem}
+const inventory = async(interaction: ChatInputCommandInteraction) => {
+  await getPlayer(interaction.user.id);
+
+  const items = await prisma.playerItem.findMany({
+    where: {
+      playerId: interaction.user.id
+    },
+    include: {
+      item: true
+    },
+    orderBy: {
+      item: {
+        name: "asc"
+      }
+    }
+  });
+
+  const description = items.length === 0 ? "Your inventory is empty" : items.map((i) => `**${i.item.name}** x ${i.quantity}`).join("\n").slice(0,4000);
+  await interaction.editReply({embeds: [gameEmbed("Inventory", Colors.Gold).setDescription(description)]});
+}
+
+const autocompleteInventory = async(interaction: AutocompleteInteraction) => {
+  const focused = interaction.options.getFocused();
+  const items = await prisma.playerItem.findMany(
+    {
+      where: {
+        playerId: interaction.user.id,
+        item: {
+          name: {
+            contains: focused
+          }
+        }
+      },
+      include: {
+        item: true
+      },
+      take: 25
+    }
+  );
+  await interaction.respond(
+    items.map((i) => ({name: `${i.item.name} (x${i.quantity})`.slice(0,100), value: i.itemId}))
+  );
+}
+
+export default {deleteItem, giveItem, inventory, autocompleteInventory}

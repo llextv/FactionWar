@@ -1,11 +1,13 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import baseGame from "../api/base.game";
+import { Command } from "../types/Command";
+import { runCommand } from "../lib/helpers";
 
-
-export default {
-  data: new SlashCommandBuilder().setName("check-build").setDescription("Check status of build"),
-  async execute(interaction: ChatInputCommandInteraction){
-    await interaction.deferReply();
-    baseGame.checkBuild(interaction);
+const command: Command = {
+  data: new SlashCommandBuilder().setName("check-build").setDescription("See faction bases"),
+  async execute(interaction){
+    await runCommand(interaction, ()=> baseGame.checkBuild(interaction));
   }
 }
+
+export default command;

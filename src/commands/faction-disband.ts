@@ -1,11 +1,16 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import factionGame from "../api/faction.game";
+import { Command } from "../types/Command";
+import { factionAutoComplete, runCommand } from "../lib/helpers";
 
-
-export default {
-  data: new SlashCommandBuilder().setName("faction-disband").setDescription("Disband a faction").addStringOption((option) => option.setName('factionId').setDescription('Faction ID to disband')), 
-  async execute(interaction: ChatInputCommandInteraction){
-    await interaction.deferReply();
-    factionGame.disbandFaction(interaction);
-  }
+const command: Command = {
+  data: new SlashCommandBuilder().setName("faction-disband").setDescription("[ADMIN] Disband a faction").addStringOption((o) => o.setName("faction").setDescription("Faction to disband").setRequired(true).setAutocomplete(true)),
+  async execute(interaction) {
+    await runCommand(interaction, () => factionGame.disbandFaction(interaction));
+  },
+  async autocomplete(interaction) {
+    await factionAutoComplete(interaction);
+  },
 }
+
+export default command;

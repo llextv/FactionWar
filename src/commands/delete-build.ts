@@ -1,11 +1,16 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import baseGame from "../api/base.game";
+import { Command } from "../types/Command";
+import { runCommand } from "../lib/helpers";
 
-
-export default {
-  data: new SlashCommandBuilder().setName("delete-build").setDescription("Delete a build").addStringOption((option) => option.setName("baseId")),
-  async execute(interaction: ChatInputCommandInteraction){
-    await interaction.deferReply();
-    baseGame.deleteBuild(interaction);
-  }
+const command: Command = {
+  data: new SlashCommandBuilder().setName("delete-build").setDescription("Destroy a faction base").addStringOption((o) => o.setName("base").setDescription("Base to destroy").setRequired(true).setAutocomplete(true)),
+  async execute(interaction) {
+    await runCommand(interaction, () => baseGame.deleteBuild(interaction));
+  },
+  async autocomplete(interaction) {
+    await baseGame.autocompleteBase(interaction);
+  },
 }
+
+export default command;

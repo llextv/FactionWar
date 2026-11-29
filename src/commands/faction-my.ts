@@ -1,11 +1,13 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import factionGame from "../api/faction.game";
+import { Command } from "../types/Command";
+import { runCommand } from "../lib/helpers";
 
-
-export default {
-  data: new SlashCommandBuilder().setName("faction").setDescription("My faction informations"),
-  async execute(interaction: ChatInputCommandInteraction){
-    await interaction.deferReply();
-    factionGame.myFaction(interaction);
-  }
+const command: Command = {
+  data: new SlashCommandBuilder().setName("faction").setDescription("Information about your faction"),
+  async execute(interaction) {
+    await runCommand(interaction, ()=> factionGame.myFaction(interaction));
+  },
 }
+
+export default command;

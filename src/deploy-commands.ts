@@ -5,44 +5,40 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Command } from "./types/Command";
 
-async function deployCommands(): Promise<Command[]>{
+export const loadCommands = async(): Promise<Command[]> => {
+  const commandsPath = path.join(__dirname, "commands");
+  const files = (await readdir(commandsPath)).filter((f) => /\.(ts|js)$/.test(f) && !f.endsWith(".d.ts"));
+
   const commands: Command[] = [];
-  let commandsPath;
-  
-  if(process.env.NODE_ENV ==  "dev"){
-    commandsPath = path.join(process.cwd(), "src", "commands");
-  }else{
-    commandsPath = path.join(process.cwd(), "dist", "commands");
-  }
-  
-  const files = await readdir(commandsPath);
-  
-  for (const file of files) {
-    if(process.env.NODE_ENV == "dev"){
-      if (!file.endsWith(".ts")) continue;
-    }else{
-      if (!file.endsWith(".js")) continue;
+  for(const file of files){
+    const module = await import(pathToFileURL(path.join(commandsPath, file)).href);
+    const command = (module.default?.default ?? module.default) as Command | undefined;
+    if(!command?.data || typeof command.execute !== "function"){
+      console.warn(`Invalid command: ${file}`);
+      continue;
     }
-  
-    const fileUrl = pathToFileURL(path.join(commandsPath, file));
-    const module = await import(fileUrl.href);
-  
-    const command = module.default as Command;
-    console.log("Command loaded: " + command.data.name)
+    console.log("Loaded command: " + command.data.name);
     commands.push(command);
   }
-  
-  const rest = new REST({ version: "10" }).setToken(
-    process.env.DISCORD_TOKEN!
-  );
-  
-  await rest.put(
-    Routes.applicationCommands(process.env.CLIENT_ID!),
-    {
-      body: commands.map(command => command.data.toJSON())
-    }
-  );
   return commands;
 }
 
-export default deployCommands
+export const registerCommands = async (commands: Command[]) => {
+  const token = process.env.DISCORD_TOKEN;
+  const clientId = process.env.CLIENT_ID;
+  if(!token || !clientId) throw new Error("Invalid config");
+
+  const rest = new REST({version: "10"}).setToken(token);
+  const route = process.env.GUILD_ID ? Routes.applicationGuildCommands(clientId, process.env.GUILD_ID) : Routes.applicationCommands(clientId);
+
+  const body = commands.map((command) => command.data.toJSON());
+  await rest.put(route, {body});
+  return;
+}
+
+const deployCommands = async () => {
+  const commands = await loadCommands();
+  await registerCommands(commands);
+}
+
+export default deployCommands;

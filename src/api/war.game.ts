@@ -1,156 +1,143 @@
-import { ChatInputCommandInteraction, Colors, EmbedBuilder, ModalBuilder } from "discord.js";
+import { AutocompleteInteraction, ChatInputCommandInteraction, Colors, EmbedBuilder, ModalBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
+import { activeWarsOf, gameEmbed, GameError, getGuild, getPlayerInFaction, requireStaff, sendToChannel } from "../lib/helpers";
 
-const createWar = async (interaction: ChatInputCommandInteraction) => {
-  try{
-    let user = interaction.user;
-    let reason = interaction.options.getString("reason");
-    let factionId = interaction.options.getString("enemieId");
-
-    if(!reason || !factionId) return await interaction.editReply({content: "Parameters not found. Code: PARAMETERS_NOT_FOUND"});
-
-    const member = await interaction.guild?.members.fetch(user.id);
-
-    let userFaction = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      },
-      include: {
-        faction: true
-      }
-    });
-
-    if(!userFaction || userFaction.faction) return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_FOUND"});
-
-    if(member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))){
-      let enemieFaction = await prisma.faction.findUnique({
-        where: {
-          id: factionId
-        }
-      });
-      if(!enemieFaction || !userFaction.factionId) return await interaction.editReply({content: "Enemie Faction not found. Code: ENEMIE_FACTION_NOT_FOUND"});
-
-      await prisma.war.create({
-        data: {
-          defenderFactionId: enemieFaction.id,
-          attackerFactionId: userFaction.factionId,
-          startedAt: new Date()
-        }
-      });
-
-      if(!userFaction.faction || (userFaction.faction as any).name) return await interaction.editReply({content: "User Faction not found. Code: USER_FACTION_NOT_FOUND"});
-
-      const embed = new EmbedBuilder().setTitle("New War !").setColor(Colors.Red).setFooter({text: '~~ Official by governement ~~'}).addFields([
-        {name: "Attaquant", value: (userFaction.faction as any).name},
-        {name: "Defender", value: enemieFaction.name},
-        {name: "Reason", value: reason}
-      ]);
-
-      let warChannelAtt = await interaction.guild?.channels.fetch((userFaction.faction as any).warChannelId);
-      let warChannelDef = await interaction.guild?.channels.fetch(enemieFaction.warChannelId);
-
-      if (warChannelAtt?.isTextBased()) await warChannelAtt.send({embeds: [embed]});
-      if (warChannelDef?.isTextBased()) await warChannelDef.send({embeds: [embed]});
-
-      return await interaction.editReply({content: "You are in war now !"})
-    }else{
-      return await interaction.editReply({content: "You dont have permission. Code: PLAYER_NOT_PERMISSION"});
-    }
-  }catch(error){
-    console.error(error);
-    return await interaction.editReply({content: "Basic error. Code: ERROR"});
+function shuffle<T>(array: T[]): T[]{
+  const copy = [...array];
+  for(let i = copy.length - 1; i>0;i++){
+    const j = Math.floor(Math.random() * (i+1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
+  return copy;
+}
+
+const createWar = async(interaction: ChatInputCommandInteraction) => {
+  const guild = getGuild(interaction);
+  const enemyId = interaction.options.getString("enemy", true);
+  const reason = interaction.options.getString("reason", true);
+
+  const {faction} = await getPlayerInFaction(interaction.user.id);
+  await requireStaff(interaction, faction);
+  if(enemyId === faction.id) throw new GameError("You cannot make war with your own faction", "INVALID_FACTION_ENEMIE");
+
+  const enemy = await prisma.faction.findUnique({
+    where: {
+      id: enemyId
+    }
+  });
+  if(!enemy) throw new GameError("Enemie faction not found", "INVALID_ENEMIE");
+
+  const existing = await prisma.war.findFirst({
+    where: {
+      endedAt: null,
+      OR: [
+        {attackerFactionId: faction.id, defenderFactionId: faction.id},
+        {attackerFactionId: enemy.id, defenderFactionId: faction.id}
+      ]
+    }
+  });
+  if(existing) throw new GameError("You alrealy are in war with this faction", "WAR_ALREALY_EXIST");
+
+  const war = await prisma.war.create({
+    data: {
+      attackerFactionId: faction.id,
+      defenderFactionId: enemy.id
+    }
+  });
+
+  const embed = gameEmbed("New war !", Colors.Red).addFields(
+    {name: "Attacker", value: faction.name, inline: true},
+    {name: "Defender", value: enemy.name, inline: true},
+    {name: "Reason", value: reason},
+    {name: "War ID", value: war.id, inline: true}
+  );
+
+  await sendToChannel(guild, faction.warChannelId, {embeds: [embed]});
+  await sendToChannel(guild, enemy.warChannelId, {embeds: [embed]});
+  await interaction.editReply({content: `You are now in war with **${enemy.name} !**`});
 }
 
 const surrender = async(interaction: ChatInputCommandInteraction) => {
-  try {
-    let user = interaction.user;
+  const guild = getGuild(interaction);
+  const enemyId = interaction.options.getString("enemy", true);
 
-    let userFaction = await prisma.player.findUnique({
-      where: {
-        userId: user.id
-      },
-      include: {
-        faction: true
-      }
-    });
+  const {faction} = await getPlayerInFaction(interaction.user.id);
+  await requireStaff(interaction, faction);
 
-    if(!userFaction?.factionId) return await interaction.editReply({content: "You dont have faction. Code: NO_FACTION_FOUND"});
+  const war = await prisma.war.findFirst({
+    where: {
+      endedAt: null,
+      OR: [
+        {attackerFactionId: faction.id, defenderFactionId: enemyId},
+        {attackerFactionId: enemyId, defenderFactionId: faction.id}
+      ],
+    },
+    include: {
+      attackerFaction: true, 
+      defenderFaction: true
+    }
+  });
+  if(!war) throw new GameError("No actual war with this faction", "WAR_NOT_FOUND");
+  const enemy = war.attackerFactionId === faction.id ? war.defenderFaction : war.attackerFaction;
 
-    const member = await interaction.guild?.members.fetch(user.id);
+  const bases = await prisma.base.findMany({
+    where: {
+      factionId: faction.id
+    },
+    select: {
+      id: true
+    }
+  });
+  const num = Math.floor(bases.length / 2);
+  const baseIdsDel = shuffle(bases).slice(0, num).map((b) => b.id);
 
-    if(!member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-officier")) || !member?.roles.cache.some(role => role.name === (userFaction.faction?.name + "-chief"))) return await interaction.editReply({content: "No permission. Code: NO_FACTION_PERMISSION"});     
-    let enemieFaction = interaction.options.getString("enemieFactionId");
-
-    const war = await prisma.war.findFirst({
-      where: {
-        OR: [
-          {
-            attackerFactionId: (userFaction as any).factionId,
-            defenderFactionId: (enemieFaction as any).factionId,
-          },
-          {
-            attackerFactionId: (enemieFaction as any).factionId,
-            defenderFactionId: (userFaction as any).factionId,
-          },
-        ],
-      },
-    });
-
-    if(!war) return await interaction.editReply({content: "War not found. Code: NO_WAR_FOUND"});
-
-    await prisma.war.delete({
+  await prisma.$transaction([
+    prisma.war.update({
       where: {
         id: war.id
-      }
-    });
-
-    let allBase = await prisma.base.findMany({
-      where: {
-        factionId: userFaction.factionId
       },
-      select: {
-        id: true,
-        x: true,
-        y: true
+      data: {
+        endedAt: new Date(),
+        winnerFactionId: enemy.id
       }
-    });
-
-    let numberBaseDel = Number((allBase.length / 2).toFixed(0));
-
-    if (numberBaseDel > 0) {
-      const baseIdsToDelete = allBase.slice(0, numberBaseDel).map(b => b.id);
-
-      await prisma.base.deleteMany({
-        where: {
-          id: {
-            in: baseIdsToDelete
-          }
-        }
-      });
-    }
-
-    const embed = new EmbedBuilder().setTitle("War ended").setColor(Colors.Red).setFooter({text: '~~ Official by governement ~~'}).addFields([
-      {name: "Faction in surrender", value: userFaction.name},
-      {name: "Base destroy number", value: String(numberBaseDel)}
-    ]);
-
-    let factionWar = await prisma.faction.findUnique({
+    }),
+    prisma.base.deleteMany({
       where: {
-        id: (enemieFaction as any).factionId
+        id: {
+          in: baseIdsDel
+        }
       }
-    });
+    })
+  ]);
 
-    let warChannelSur = await interaction.guild?.channels.fetch(userFaction.faction?.warChannelId as any);
-    let warChannelEnemie = await interaction.guild?.channels.fetch(factionWar?.warChannelId as any);
-
-    if (warChannelSur?.isTextBased()) await warChannelSur.send({embeds: [embed]});
-    if (warChannelEnemie?.isTextBased()) await warChannelEnemie.send({embeds: [embed]});
-
-    return await interaction.editReply({ content: `War ended. ${numberBaseDel} bases have been destroyed.` });
-  }catch(error){
-    console.error(error);
-  }
+  const embed = gameEmbed("Finished war", Colors.Red).addFields(
+    {name: "Surrendered faction", value: faction.name, inline: true},
+    {name: "Winner", value: enemy.name, inline: true},
+    {name: "Destroyed bases", value: String(num)}
+  );
+  
+  await sendToChannel(guild, faction.warChannelId, {embeds: [embed]});
+  await sendToChannel(guild, enemy.warChannelId, {embeds: [embed]});
+  await interaction.editReply({
+    content: `War finished: ${num} bases deleted`
+  });
 }
 
-export default {surrender, createWar}
+const autocompleteEnemies = async(interaction: AutocompleteInteraction) => {
+  const player = await prisma.player.findUnique({
+    where: {
+      userId: interaction.user.id
+    }
+  });
+  if(!player?.factionId) return interaction.respond([]);
+
+  const wars = await activeWarsOf(player.factionId);
+  await interaction.respond(
+    wars.slice(0,25).map((w) => {
+      const e = w.attackerFactionId === player.factionId ? w.defenderFaction : w.attackerFaction;
+      return {name: e.name.slice(0,100), value: e.id}
+    })
+  );
+}
+
+export default {surrender, createWar, autocompleteEnemies}

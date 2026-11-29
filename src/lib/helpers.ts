@@ -94,8 +94,8 @@ export const sendToChannel = async(guild: Guild, channelId: string, payload: Mes
   }
 }
 
-export const activeWarsOf = (factionId: string) => {
-  prisma.war.findMany({
+export const activeWarsOf = async (factionId: string) => {
+  return await prisma.war.findMany({
     where: {
       endedAt: null,
       OR: [{attackerFactionId: factionId}, {defenderFactionId: factionId}],

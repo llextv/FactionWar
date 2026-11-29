@@ -34,6 +34,18 @@ async function main(){
       }
     })
   };
+  await prisma.config.upsert({
+    where: {
+      key: "GAME_ROLE"
+    },
+    update: {
+      value: ""
+    },
+    create: {
+      value: "",
+      key: "GAME_ROLE"
+    }
+  });
   console.info("Seed ok !");
 }
 

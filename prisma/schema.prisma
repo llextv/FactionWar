@@ -21,6 +21,12 @@ enum AssaultStatus {
   LOST
 }
 
+model Config {
+  id       String  @id @default(cuid())
+  key      String  @unique
+  value    String
+}
+
 model Player {
   userId String @id
   name   String

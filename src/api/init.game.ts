@@ -1,10 +1,11 @@
 import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { fetchMember, gameEmbed, GameError, getGuild, getPlayer, requireAdmin } from "../lib/helpers";
+import { gameRole } from "..";
 
 const enterGame = async(interaction: ChatInputCommandInteraction) => {
   const guild = getGuild(interaction);
-  const roleName = process.env.GAME_ROLE;
+  const roleName = gameRole;
   if(!roleName) throw new GameError("Not configured game", "GAME_ROLE_UNDEFINED");
 
   const role = (await guild.roles.fetch()).find((r) => r.name === roleName);
@@ -75,7 +76,7 @@ const deletePlayer = async(interaction: ChatInputCommandInteraction) => {
   const member = await guild.members.fetch(target.id).catch(() => null);
   if(member){
     const factionRolesId = player.faction ? [player.faction.memberRoleId, player.faction.officierRoleId, player.faction.chiefRoleId] : [];
-    const toRemove = member.roles.cache.filter((role) => role.name === process.env.GAME_ROLE || factionRolesId.includes(role.id));
+    const toRemove = member.roles.cache.filter((role) => role.name === gameRole || factionRolesId.includes(role.id));
     if(toRemove.size > 0) await member.roles.remove(toRemove).catch(console.error);
   }
 

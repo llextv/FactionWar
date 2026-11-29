@@ -4,7 +4,10 @@ import { Events, MessageFlags } from "discord.js";
 import client from "./client";
 import { loadCommands, registerCommands } from "./deploy-commands";
 import { startSheduler } from "./lib/scheduler";
+import { prisma } from "./lib/prisma";
 
+export let gameRole: string;
+export let adminRole: string;
 
 const commands = new Map<string, Command>();
 
@@ -43,10 +46,34 @@ client.on(Events.InteractionCreate, async(interaction) => {
   }
 });
 
+const setupConfig = async () => {
+  try{
+    let conf = await prisma.config.findUnique({
+      where: {
+        key: "GAME_ROLE"
+      }
+    });
+    if(!conf) throw new Error("GAME ROLE not config");
+    gameRole = conf.value;
+
+    let confAdmin = await prisma.config.findUnique({
+      where: {
+        key: "ADMIN_ROLE"
+      }
+    });
+    if(!confAdmin) throw new Error("ADMIN ROLE not config");
+    adminRole = confAdmin.value;
+  }catch(error){
+    console.error(error);
+    process.exit(1);
+  }
+}
+
 async function main(){
   for(const command of await loadCommands()){
     commands.set(command.data.name, command);
   }
+  await setupConfig();
   await client.login(process.env.DISCORD_TOKEN);
 }
 

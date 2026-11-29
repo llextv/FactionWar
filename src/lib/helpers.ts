@@ -1,5 +1,6 @@
 import { AutocompleteInteraction, ChatInputCommandInteraction, Colors, EmbedBuilder, Guild, GuildMember, GuildMemberManager, MessageCreateOptions, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { prisma } from "./prisma";
+import { adminRole, gameRole } from "..";
 
 export class GameError extends Error {
   constructor(message: string, public readonly code?: string){
@@ -78,8 +79,8 @@ export const requireStaff = async(interaction: ChatInputCommandInteraction, fact
 
 export const requireAdmin = async(interaction: ChatInputCommandInteraction): Promise<GuildMember> => {
   const member = await fetchMember(interaction);
-  const roleId = process.env.ADMIN_ROLE_ID;
-  const roleName = process.env.ADMIN_ROLE_NAME;
+  const roleId = adminRole;
+  const roleName = gameRole;
 
   const authorized = member.permissions.has(PermissionFlagsBits.Administrator) || !roleId || !roleName || member.roles.cache.has(roleId);
 

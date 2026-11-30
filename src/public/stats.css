@@ -1,0 +1,18 @@
+.chart-container{
+  height: 50vh;
+  width: 100%;
+}
+
+.left {
+  width: 45%;
+}
+
+.right{
+  width: 45%;
+}
+
+.container-pos{
+  display: flex;
+  flex-direction: row;
+  justify-content: space-around;
+}

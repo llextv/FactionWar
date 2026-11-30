@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="global.css">
+  <link rel="stylesheet" href="stats.css">
+</head>
+<body>
+  <nav>
+    <div class="nav-left">
+      <a href="index.html">Home</a>
+      <a href="stats.html">Stats</a>
+      <a href="status.html">Status</a>
+    </div>
+    <a class="setting" href="">Settings</a>
+  </nav>
+  <main>
+    <div class="container-pos">
+      <div class="left">
+        <div class="chart-container">
+          <canvas id="commandChart"></canvas>
+        </div>
+        <div class="chart-container">
+          <canvas id="commandChart-2"></canvas>
+        </div>
+      </div>
+      <div class="right">
+        <div class="chart-container">
+          <canvas id="commandChart-3"></canvas>
+        </div>
+        <div class="chart-container">
+          <canvas id="commandChart-4"></canvas>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+<script src="stats.js"></script>
+</html>

@@ -1,0 +1,12 @@
+.chart-container{
+  position: relative;
+  width: 70%;
+  height: 50%
+}
+
+main {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  flex-direction: column;
+}

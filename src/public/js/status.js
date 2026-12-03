@@ -41,11 +41,9 @@ const getElements = () => {
 
 const fetchValues = async() => {
   try {
-    let req = await fetchAPI("/api/v2/data");
+    let res = await fetchAPI("/statsstatus");
 
-    //let json = await req.json();
-    let json = mockAPI;
-    jsonval = json;
+    jsonval = res;
     applyValues();
   }catch(error){
     console.error(error);

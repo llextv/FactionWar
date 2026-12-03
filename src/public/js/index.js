@@ -1,57 +1,78 @@
+import fetchAPI from "./API/API.js";
+
+let labels = [];
+let data = [];
+
 const ctx = document.getElementById("chart-usage");
 
-const usageChart = new Chart(ctx, {
-  type: "line",
-  data: {
-    labels: [
-      "00:00",
-      "04:00"
-    ],
-    datasets: [{
-      label: "Usage",
-      data: [12,8],
-      borderColor: "#dc2626",
-      backgroundColor: "rgba(220,38,38,0.1)",
-      borderWidth: 2,
-      fill: true,
-      tension: 0.4,
-      pointRadius: 3,
-      pointHoverRadius: 6
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: {
-      intersect: false, 
-      mode: "index"
+const initChart = () => {
+  const usageChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Usage",
+        data,
+        borderColor: "#dc2626",
+        backgroundColor: "rgba(220,38,38,0.1)",
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 3,
+        pointHoverRadius: 6
+      }]
     },
-    plugins: {
-      legend: {
-        display: true
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        intersect: false, 
+        mode: "index"
       },
-      tooltip: {
-        enable: true
-      }
-    },
-    scales: {
-      x: {
-        title: {
-          display: true,
-          text: "Time"
+      plugins: {
+        legend: {
+          display: true
         },
-        grid: {
-          display: false
+        tooltip: {
+          enable: true
         }
       },
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: "Usage (%)"
+      scales: {
+        x: {
+          title: {
+            display: true,
+            text: "Time"
+          },
+          grid: {
+            display: false
+          }
         },
-        max: 100
+        y: {
+          beginAtZero: true,
+          title: {
+            display: true,
+            text: "Usage (%)"
+          },
+          max: 100
+        }
       }
     }
+  })
+}
+
+const fetchIndex = async () => {
+  try{
+    let res = await fetchAPI("/statsindex");
+    if(!res["usage"]) return console.error("Usage not found");
+
+    res["usage"].forEach(element => {
+      labels.push(element.time);
+      data.push(element.usage);
+    });
+  }catch(error){
+    console.error(error);
   }
-})
+};
+
+await fetchIndex();
+initChart();

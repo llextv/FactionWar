@@ -1,13 +1,21 @@
-const dataset = [
-  20,300,225,152,189,1000,1500
-];
+import fetchAPI from "./API/API.js";
 
-const dataset2 = [
-  {percent: 20, name: "Faction management"},
-  {percent: 30, name: "Base management"},
-  {percent: 10, name: "War management"},
-  {percent: 40, name: "Item management"}
-]
+let dataset = [];
+let dataset2 = [];
+
+let fetchValue = async () => {
+  try{
+    let res = await fetchAPI("/statsstats");
+
+    if(!res["messagePerDay"] || !res["commandDistribution"]) return console.error(error);
+    dataset = res["messagePerDay"];
+    dataset2 = res["commandDistribution"];
+  }catch(error){
+    console.error(error);
+  }
+}
+
+await fetchValue();
 
 const dataLenght = dataset.length;
 const dataLenght2 = dataset2.length;

@@ -23,7 +23,27 @@ const mockAPI = {
   "baseTypes": [
     {name: "base--1", cost: 12000},
     {name: "base--2", cost: 430000}
-  ]
+  ],
+  "usage": [
+    {time: "00:00", usage: 20},
+    {time: "04:00", usage: 5},
+    {time: "06:00", usage: 50}
+  ],
+  "messagePerDay": [
+    200,
+    1000,
+    800,
+    1500,
+    200,
+    500,
+    1300
+  ],
+  "commandDistribution": [
+    {percent: 20, name: "Faction Management"},
+    {percent: 40, name: "Base Management"},
+    {percent: 10, name: "War Management"},
+    {percent: 30, name: "Item Management"},
+  ],
 }
 
 export default mockAPI;

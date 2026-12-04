@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 
 const getIndex = async(req: Request, res: Response) => {
   try{
-    let prismaRes = await prisma.statsMessHour.findMany();
+    let prismaRes = await prisma.statsMessHour.findMany({});
 
     return res.status(200).json({success: true, data: prismaRes});
   }catch(error){
@@ -23,12 +23,31 @@ const getStats = async (req: Request, res: Response) => {
 
 const getStatus = async (req: Request, res: Response) => {
   try{
-    let factions = await prisma.faction.findMany();
-    let war = await prisma.war.findMany();
-    let assault = await prisma.assault.findMany();
+    let factions = await prisma.faction.findMany({
+      include: {
+        warsAsAttacker: true,
+        warsAsDefender: true
+      }
+    });
+    let war = await prisma.war.findMany({
+      include: {
+        attackerFaction: true,
+        defenderFaction: true
+      }
+    });
+    let assault = await prisma.assault.findMany({
+      include: {
+        player: true,
+        war: true
+      }
+    });
 
     let items = await prisma.item.findMany();
-    let base = await prisma.base.findMany();
+    let base = await prisma.base.findMany({
+      include: {
+        type: true
+      }
+    });
     let basetype = await prisma.baseType.findMany();
 
     return res.status(200).json({success: true, data: {factions, war, assault, items, base, basetype}});

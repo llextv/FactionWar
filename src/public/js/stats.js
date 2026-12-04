@@ -1,4 +1,5 @@
 import fetchAPI from "./API/API.js";
+import modal from "./utils/modal.js";
 
 let dataset = [];
 let datasetLocal = {
@@ -35,6 +36,7 @@ let fetchValue = async () => {
 
     console.log(dataset2);
   }catch(error){
+    modal.toggleModal(error);
     console.error(error);
   }
 }

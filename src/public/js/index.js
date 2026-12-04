@@ -1,4 +1,5 @@
 import fetchAPI from "./API/API.js";
+import modal from "./utils/modal.js";
 
 let labels = [];
 let data = [];
@@ -63,14 +64,15 @@ const initChart = () => {
 const fetchIndex = async () => {
   try{
     let res = await fetchAPI("/statsindex");
-    if(!res["usage"]) return console.error("Usage not found");
+    if(!res) return console.error("Usage not found");
 
-    res["usage"].forEach(element => {
-      labels.push(element.time);
-      data.push(element.usage);
+    res.forEach(element => {
+      labels.push(element.hour);
+      data.push(element.stat);
     });
   }catch(error){
     console.error(error);
+    modal.toggleModal(error);
   }
 };
 

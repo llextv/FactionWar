@@ -2,6 +2,7 @@ import { ChannelType, ChatInputCommandInteraction, Colors, EmbedBuilder, Permiss
 import { Faction } from "../types/Faction";
 import { prisma } from "../lib/prisma";
 import { fetchMember, gameEmbed, GameError, getGuild, getPlayer, getPlayerInFaction, requireAdmin, requireStaff } from "../lib/helpers";
+import countMess from "./count.game";
 
 const VIEW = PermissionFlagsBits.ViewChannel;
 const SEND = PermissionFlagsBits.SendMessages;
@@ -10,6 +11,7 @@ const readOnly = (id: string) => ({id, allow: [VIEW], deny: [SEND]});
 
 
 const createFaction = async(interaction: ChatInputCommandInteraction) => {
+  countMess("FACTION");
   const guild = getGuild(interaction);
   const name = interaction.options.getString("name", true).trim();
 
@@ -133,6 +135,7 @@ const createFaction = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const disbandFaction = async(interaction: ChatInputCommandInteraction)=> {
+  countMess("FACTION");
   await requireAdmin(interaction);
   const guild = getGuild(interaction);
 
@@ -161,6 +164,7 @@ const disbandFaction = async(interaction: ChatInputCommandInteraction)=> {
 }
 
 const myFaction = async(interaction: ChatInputCommandInteraction) => {
+  countMess("FACTION");
   const {faction} = await getPlayerInFaction(interaction.user.id);
 
   const details = await prisma.faction.findUnique({
@@ -189,6 +193,7 @@ const myFaction = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const inviteInFaction = async(interaction: ChatInputCommandInteraction) => {
+  countMess("FACTION");
   const guild = getGuild(interaction);
   const invitedUser = interaction.options.getUser(interaction.user.id, true);
 

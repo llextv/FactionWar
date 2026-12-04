@@ -1,6 +1,7 @@
 import { AutocompleteInteraction, ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { activeWarsOf, gameEmbed, GameError, getGuild, getPlayerInFaction, sendToChannel } from "../lib/helpers";
+import countMess from "./count.game";
 
 
 const makeAssault = async(interaction: ChatInputCommandInteraction) => {
@@ -44,6 +45,7 @@ const makeAssault = async(interaction: ChatInputCommandInteraction) => {
 
   await sendToChannel(guild, war.attackerFaction.warChannelId, {embeds: [embed]});
   await sendToChannel(guild, war.defenderFaction.warChannelId, {embeds: [embed]});
+  countMess("WAR");
   await interaction.editReply({content: "Assault started !!"});
 }
 

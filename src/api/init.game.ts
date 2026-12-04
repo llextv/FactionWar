@@ -2,13 +2,16 @@ import { ChatInputCommandInteraction, Colors, EmbedBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { fetchMember, gameEmbed, GameError, getGuild, getPlayer, requireAdmin } from "../lib/helpers";
 import { gameRole } from "..";
+import countMess from "./count.game";
 
 const enterGame = async(interaction: ChatInputCommandInteraction) => {
+  countMess("OTHER");
   const guild = getGuild(interaction);
   const roleName = gameRole;
   if(!roleName) throw new GameError("Not configured game", "GAME_ROLE_UNDEFINED");
+  console.log(roleName);
 
-  const role = (await guild.roles.fetch()).find((r) => r.name === roleName);
+  const role = (await guild.roles.fetch()).find((r) => r.id === roleName);
   if(!role) throw new GameError("Not configured game", "GAME_ROLE_UNDEFINED");
 
   const existing = await prisma.player.findUnique({where: {
@@ -47,6 +50,7 @@ const enterGame = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const deletePlayer = async(interaction: ChatInputCommandInteraction) => {
+  countMess("OTHER");
   await requireAdmin(interaction);
   const guild = getGuild(interaction);
   const target = interaction.options.getUser("user", true);
@@ -84,6 +88,7 @@ const deletePlayer = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const getPlayerFn = async(interaction: ChatInputCommandInteraction) => {
+  countMess("OTHER");
   const target = interaction.options.getUser("user") ?? interaction.user;
   const player = await prisma.player.findUnique({
     where: {
@@ -105,6 +110,7 @@ const getPlayerFn = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const renamePlayer = async(interaction: ChatInputCommandInteraction) => {
+  countMess("OTHER");
   const name = interaction.options.getString("name", true).trim();
   if(name.length < 2 ||name.length > 32) throw new GameError("Name must be from 2 to 32 chars", "INVALID_SIZE_NAME");
   await getPlayer(interaction.user.id);

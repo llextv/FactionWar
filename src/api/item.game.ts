@@ -2,10 +2,12 @@ import { AutocompleteFocusedOption, AutocompleteInteraction, ChatInputCommandInt
 import { prisma } from "../lib/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { gameEmbed, GameError, getPlayer } from "../lib/helpers";
+import countMess from "./count.game";
 
 type Tx = Prisma.TransactionClient;
 
 const removeFromInventory = async(tx: Tx, playerId: string, itemId: string, qt: number) => {
+  countMess("ITEM");
   const result = await tx.playerItem.updateMany({
     where: {
       playerId,
@@ -33,6 +35,7 @@ const removeFromInventory = async(tx: Tx, playerId: string, itemId: string, qt: 
 }
 
 const getItem = async(itemId: string) => {
+  countMess("ITEM");
   const item = await prisma.item.findUnique({
     where: {
       id: itemId
@@ -43,6 +46,7 @@ const getItem = async(itemId: string) => {
 }
 
 const deleteItem = async(interaction: ChatInputCommandInteraction) => { 
+  countMess("ITEM");
   const qt = interaction.options.getInteger("quantity", true);
   const itemId = interaction.options.getString("item", true);
 
@@ -56,6 +60,7 @@ const deleteItem = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const giveItem = async(interaction: ChatInputCommandInteraction) => {
+  countMess("ITEM");
   const qt = interaction.options.getInteger("quantity", true);
   const itemId = interaction.options.getString("item", true);
   const target = interaction.options.getUser("user", true);
@@ -100,6 +105,7 @@ const giveItem = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const inventory = async(interaction: ChatInputCommandInteraction) => {
+  countMess("ITEM");
   await getPlayer(interaction.user.id);
 
   const items = await prisma.playerItem.findMany({

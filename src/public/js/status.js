@@ -61,14 +61,14 @@ const applyValues = () => {
   });
 
   // faction wars
-  jsonval["wars"].forEach(element => {
+  jsonval["war"].forEach(element => {
     let el = document.createElement("li");
     el.innerText = element.attacker + " vs " + element.defender;
     war.appendChild(el);
   });
 
   // assault
-  jsonval["assaults"].forEach(element => {
+  jsonval["assault"].forEach(element => {
     let el = document.createElement("li");
     el.innerText = element.name;
     assault.appendChild(el);
@@ -82,16 +82,16 @@ const applyValues = () => {
   });
 
   // bases
-  jsonval["bases"].forEach(element => {
+  jsonval["base"].forEach(element => {
     let el = document.createElement("li");
-    el.innerText = element.name;
+    el.innerText = element.typeId + " - " + element.factionId;
     base.appendChild(el);
   });
 
   // basetypes
-  jsonval["baseTypes"].forEach(element => {
+  jsonval["basetype"].forEach(element => {
     let el = document.createElement("li");
-    el.innerText = element.name;
+    el.innerText = element.type;
     baseType.appendChild(el);
   });
 

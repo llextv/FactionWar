@@ -1,6 +1,7 @@
 import { AutocompleteInteraction, ChatInputCommandInteraction, Colors, EmbedBuilder, ModalBuilder } from "discord.js";
 import { prisma } from "../lib/prisma";
 import { activeWarsOf, gameEmbed, GameError, getGuild, getPlayerInFaction, requireStaff, sendToChannel } from "../lib/helpers";
+import countMess from "./count.game";
 
 function shuffle<T>(array: T[]): T[]{
   const copy = [...array];
@@ -12,6 +13,7 @@ function shuffle<T>(array: T[]): T[]{
 }
 
 const createWar = async(interaction: ChatInputCommandInteraction) => {
+  countMess("WAR");
   const guild = getGuild(interaction);
   const enemyId = interaction.options.getString("enemy", true);
   const reason = interaction.options.getString("reason", true);
@@ -58,6 +60,7 @@ const createWar = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const surrender = async(interaction: ChatInputCommandInteraction) => {
+  countMess("WAR");
   const guild = getGuild(interaction);
   const enemyId = interaction.options.getString("enemy", true);
 

@@ -67,9 +67,11 @@ model StatsMessHour {
 }
 
 model StatsMessDay {
-  day      Int             @unique
+  day      Int             
   stat     Int
   distribution  Distribution
+
+  @@unique([day, distribution])
 }
 
 model PlayerItem {

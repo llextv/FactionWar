@@ -2,6 +2,7 @@ import { AutocompleteInteraction, Base, ChatInputCommandInteraction, Colors, dis
 import { prisma } from "../lib/prisma";
 import { BaseType, Player } from "../generated/prisma/client";
 import { gameEmbed, GameError, getGuild, getPlayerInFaction, requireStaff, sendToChannel, unixTime } from "../lib/helpers";
+import countMess from "./count.game";
 
 const STATUS_LABEL: Record<string,string> = {
   BUILD: "In building",
@@ -12,6 +13,7 @@ const STATUS_LABEL: Record<string,string> = {
 
 
 const build = async(interaction: ChatInputCommandInteraction) => {
+  countMess("BASE");
   const distance = interaction.options.getInteger("distance", true);
   const tierInput = interaction.options.getString("tier", true);
 
@@ -63,6 +65,7 @@ const build = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const checkBuild = async(interaction: ChatInputCommandInteraction) => {
+  countMess("BASE");
   const {faction} = await getPlayerInFaction(interaction.user.id);
 
   const bases = await prisma.base.findMany({
@@ -95,6 +98,7 @@ const checkBuild = async(interaction: ChatInputCommandInteraction) => {
 }
 
 const deleteBuild = async(interaction: ChatInputCommandInteraction) => {
+  countMess("BASE");
   const guild = getGuild(interaction);
   const baseId = interaction.options.getString("base", true);
 

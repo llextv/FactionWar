@@ -8,3 +8,6 @@ Objective of the bot are:
 - Manage item (create, delete, give ...)
 
 **V2 objective: make a public website to simply manage the bot**
+
+TODO: 
+Web API

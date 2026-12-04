@@ -21,6 +21,14 @@ enum AssaultStatus {
   LOST
 }
 
+enum Distribution {
+  FACTION
+  BASE
+  WAR
+  ITEM
+  OTHER
+}
+
 model Config {
   id       String  @id @default(cuid())
   key      String  @unique
@@ -51,6 +59,17 @@ model Item {
   players  PlayerItem[]
   farming  MateriauxFarming[]
   assaults AssaultItem[]
+}
+
+model StatsMessHour {
+  hour     Int             @unique
+  stat     Int
+}
+
+model StatsMessDay {
+  day      Int             @unique
+  stat     Int
+  distribution  Distribution
 }
 
 model PlayerItem {

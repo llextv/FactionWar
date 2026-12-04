@@ -5,6 +5,21 @@ import client from "./client";
 import { loadCommands, registerCommands } from "./deploy-commands";
 import { startSheduler } from "./lib/scheduler";
 import { prisma } from "./lib/prisma";
+import express, { Request, Response } from 'express';
+import router from "./routes/stats.routes";
+import path from "node:path";
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+app.use(express.json());
+
+app.use('/', router);
+
+app.use('/public', express.static(path.join(__dirname, 'public')));
+
+app.get('/', (req: Request, res: Response) => {
+  return res.status(200).json({health: "Ok", discord: client.isReady()});
+})
 
 export let gameRole: string;
 export let adminRole: string;
@@ -80,4 +95,8 @@ async function main(){
 main().catch((error) => {
   console.error("Error when start: " + error);
   process.exit(1);
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running http://localhost:` + PORT);
 });

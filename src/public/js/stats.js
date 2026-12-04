@@ -1,15 +1,39 @@
 import fetchAPI from "./API/API.js";
 
 let dataset = [];
+let datasetLocal = {
+  "FACTION": 0,
+  "WAR": 0,
+  "BASE": 0,
+  "ITEM": 0,
+  "OTHER": 0
+}
 let dataset2 = [];
 
 let fetchValue = async () => {
   try{
     let res = await fetchAPI("/statsstats");
 
-    if(!res["messagePerDay"] || !res["commandDistribution"]) return console.error(error);
-    dataset = res["messagePerDay"];
-    dataset2 = res["commandDistribution"];
+    console.log(res);
+
+    if(!res){
+      alert("No data found ! (Bot DB is empty)");
+    }
+    let count = 0;
+
+    res.forEach(element => {
+      datasetLocal[element.distribution] += element.stat;
+      dataset.push(element.stat);
+      count += element.stat;
+    });
+
+    dataset2.push({percent: datasetLocal.FACTION / count, name: "Faction Management"});
+    dataset2.push({percent: datasetLocal.BASE / count, name: "Base Management"});
+    dataset2.push({percent: datasetLocal.WAR / count, name: "War Management"});
+    dataset2.push({percent: datasetLocal.ITEM / count, name: "Ttem Management"});
+    dataset2.push({percent: datasetLocal.OTHER / count, name: "Other"});
+
+    console.log(dataset2);
   }catch(error){
     console.error(error);
   }
@@ -32,7 +56,8 @@ const catColors = [
   "#ef4444",
   "#3b82f6",
   "#22c55e",
-  "#eab308"
+  "#eab308",
+  "#ea08cc"
 ]
 
 const comOpt = {

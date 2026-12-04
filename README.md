@@ -38,3 +38,11 @@ PORT=3000
 
 ## How its works ?
 A node.js script start a discord bot with clientId & token put in .env this Node.js also start a web server who publish a web interface on your server port (PORT .env or 3000 by default)
+
+## Want to contribute ?
+You can !
+Just fork the repo on your account and open a PR when your fork works, please check all features you have modified before open Pull Request
+A PR without screen of new features and not haven a good description of each feature you added will be deleted
+
+## V2 project ?
+Yes, next objective is to put this bot in V2 on a Node.js server in the cloud to host discord bot and adding all collaborators has "super" viewer, in each server with this role you have access to stats and multiple feature just for contributer on Github (so in your PR if you read this, please put your Discord)
